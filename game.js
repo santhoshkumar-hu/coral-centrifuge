@@ -382,21 +382,38 @@
     });
   }
 
+  function addScore(points) {
+    state.score += points;
+    if (state.score > state.best) {
+      state.best = state.score;
+      localStorage.setItem("coralCentrifugeBest", String(state.best));
+    }
+    updateHUD();
+  }
+
   function advanceLevelIfCleared() {
     if (!state.running) return;
     const remaining = ORES.some((o) => !o.collected);
     if (remaining) return;
+
+    // Objective bonus for clearing the level
+    const clearBonus = state.level * 100;
+    const stealthBonus = state.noise < 50 ? 75 : 0;
+    addScore(clearBonus + stealthBonus);
 
     if (state.level < LEVELS.length) {
       state.level += 1;
       state.noise = Math.max(0, state.noise - 30);
       spawnOres(state.level);
       updateHUD();
-      spawnFeedback(view.centerX, view.centerY - view.radius * 0.1, `LEVEL ${state.level}`, "#2dd4bf");
+      const label = stealthBonus > 0 ? `LEVEL ${state.level} (+${clearBonus + stealthBonus} STEALTH)` : `LEVEL ${state.level} (+${clearBonus})`;
+      spawnFeedback(view.centerX, view.centerY - view.radius * 0.1, label, "#2dd4bf");
     } else {
+      const victoryBonus = 250;
+      addScore(victoryBonus);
       state.running = false;
       rotationControls.classList.add("hidden");
-      spawnFeedback(view.centerX, view.centerY, "ALL LEVELS CLEARED!", "#34d399");
+      spawnFeedback(view.centerX, view.centerY, `VICTORY! +${clearBonus + stealthBonus + victoryBonus}`, "#34d399");
       overlay.classList.remove("hidden");
     }
   }
@@ -627,19 +644,16 @@
           const oy = view.centerY + Math.sin(ore.angle) * view.radius * 1.24;
 
           if (matchedCol && matchedCol.type === ore.type) {
-            // Accepted!
+            // Accepted! Award base ore points + stealth bonus if guards are IDLE
             const def = ORE_TYPES[ore.type];
+            const stealthBonus = state.guardStatus === "idle" ? 10 : 0;
+            const totalPts = def.points + stealthBonus;
             ore.collected = true;
             state.ores += 1;
-            state.score += def.points;
-            if (state.score > state.best) {
-              state.best = state.score;
-              localStorage.setItem("coralCentrifugeBest", String(state.best));
-            }
+            addScore(totalPts);
             matchedCol.flash = 1.0;
             matchedCol.flashType = "accept";
-            updateHUD();
-            spawnFeedback(ox, oy, `+${def.points}`, def.color);
+            spawnFeedback(ox, oy, stealthBonus > 0 ? `+${totalPts} QUIET!` : `+${totalPts}`, def.color);
             spawnSparks(ox, oy, def.color, 12);
             advanceLevelIfCleared();
           } else {
