@@ -113,6 +113,15 @@
     { centerAngle: (5 * Math.PI) / 6, halfSpan: 0.38, cycleSpeed: 0.78, phase: 4.2, openness: 1 },
   ];
 
+  // Sound-sensitive sentries patrolling the central walkway
+  const SENTRIES = [
+    { walkwayRatio: 0.46, angle: 0.2, patrolSpeed: 0.55, dir: 1, alertLevel: 0, targetAngle: null },
+    { walkwayRatio: 0.46, angle: Math.PI + 0.2, patrolSpeed: 0.48, dir: -1, alertLevel: 0, targetAngle: null },
+  ];
+
+  // Expanding sound ripples that alert nearby sentries
+  const NOISE_RIPPLES = [];
+
   // Smooth player-controlled centrifuge rotation state
   const centrifuge = {
     rotation: 0,
@@ -375,6 +384,26 @@
     return d;
   }
 
+  function emitNoise(x, y, strength, angle) {
+    NOISE_RIPPLES.push({
+      x,
+      y,
+      r: 8 * view.scale,
+      maxR: (65 + strength * 95) * view.scale,
+      life: 0.65,
+      maxLife: 0.65,
+      strength,
+    });
+
+    for (const s of SENTRIES) {
+      const distA = Math.abs(angleDiff(s.angle, angle));
+      if (distA < 1.35 + strength * 0.6) {
+        s.alertLevel = Math.min(1, s.alertLevel + strength * 0.65);
+        s.targetAngle = angle;
+      }
+    }
+  }
+
   /**
    * Eject the nearest orbiting ore outward toward the collector rings.
    */
@@ -384,6 +413,50 @@
     if (!candidate) return;
     candidate.ejecting = true;
     candidate.radialVel = 1.65;
+    const ox = view.centerX + Math.cos(candidate.angle) * view.radius * (candidate.laneRatio + candidate.radiusOffset);
+    const oy = view.centerY + Math.sin(candidate.angle) * view.radius * (candidate.laneRatio + candidate.radiusOffset);
+    emitNoise(ox, oy, 0.75, candidate.angle);
+  }
+
+  /**
+   * Simple AI update for sound-sensitive sentries patrolling the central walkway.
+   */
+  function updateSentries(dt) {
+    // Decay and expand noise ripples
+    for (let i = NOISE_RIPPLES.length - 1; i >= 0; i--) {
+      const nr = NOISE_RIPPLES[i];
+      nr.life -= dt;
+      const progress = 1 - nr.life / nr.maxLife;
+      nr.r = nr.maxR * progress;
+      if (nr.life <= 0) NOISE_RIPPLES.splice(i, 1);
+    }
+
+    let maxAlert = 0;
+
+    for (const s of SENTRIES) {
+      // Smoothly decay alert level over time
+      s.alertLevel = Math.max(0, s.alertLevel - dt * 0.28);
+
+      if (s.alertLevel > 0.35 && s.targetAngle !== null) {
+        // Investigate last heard sound angle
+        const diff = angleDiff(s.targetAngle, s.angle);
+        const step = Math.sign(diff) * Math.min(Math.abs(diff), (1.1 + s.alertLevel * 0.8) * dt);
+        s.angle += step;
+      } else {
+        // Normal patrol along the central walkway
+        s.angle += s.patrolSpeed * s.dir * dt;
+        // Occasional gentle direction change for organic patrol feel
+        if (Math.random() < 0.002) s.dir *= -1;
+      }
+
+      if (s.alertLevel > maxAlert) maxAlert = s.alertLevel;
+    }
+
+    // Update HUD Guard Status badge
+    const nextStatus = maxAlert >= 0.72 ? "alert" : maxAlert >= 0.32 ? "caution" : "clear";
+    if (nextStatus !== state.guardStatus) {
+      setGuardStatus(nextStatus);
+    }
   }
 
   /**
@@ -454,6 +527,7 @@
             const by = view.centerY + Math.sin(ore.angle) * view.radius * 1.13;
             spawnFeedback(bx, by, "BLOCKED", "#38bdf8");
             spawnSparks(bx, by, "#38bdf8", 10);
+            emitNoise(bx, by, 0.85, ore.angle);
             continue;
           }
         }
@@ -491,6 +565,7 @@
             }
             spawnFeedback(ox, oy, "REJECTED", "#f87171");
             spawnSparks(ox, oy, "#f87171", 10);
+            emitNoise(ox, oy, 0.95, ore.angle);
           }
         }
         continue;
@@ -559,6 +634,7 @@
             ore.ejecting = false;
           }
           spawnSparks((ox + bx) / 2, (oy + by) / 2, "#fbbf24", 6);
+          emitNoise((ox + bx) / 2, (oy + by) / 2, 0.5, ore.angle);
         }
       }
     }
@@ -603,6 +679,7 @@
 
     updateCentrifuge(dt);
     updateOres(dt);
+    updateSentries(dt);
 
     for (const p of PARTICLES) {
       p.y -= p.speedY * dt;
@@ -1312,6 +1389,82 @@
   }
 
   /**
+   * Draw sound-sensitive sentries patrolling the central walkway and noise ripples.
+   */
+  function drawSentries() {
+    const { centerX, centerY, radius, scale } = view;
+
+    // 1. Expanding sound ripples
+    for (const nr of NOISE_RIPPLES) {
+      const alpha = Math.max(0, (nr.life / nr.maxLife) * 0.48);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(nr.x, nr.y, nr.r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${alpha})`;
+      ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(centerX, centerY);
+
+    // 2. Central patrol walkway track
+    const walkR = radius * 0.46;
+    ctx.beginPath();
+    ctx.arc(0, 0, walkR, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(148, 197, 216, 0.16)";
+    ctx.lineWidth = Math.max(3, 5 * scale);
+    ctx.stroke();
+
+    // 3. Sentries with directional sonar cones
+    for (const s of SENTRIES) {
+      const sx = Math.cos(s.angle) * walkR;
+      const sy = Math.sin(s.angle) * walkR;
+      const isAlert = s.alertLevel >= 0.72;
+      const isCaution = s.alertLevel >= 0.32;
+      const color = isAlert ? "#f87171" : isCaution ? "#fbbf24" : "#34d399";
+      const coneAlpha = isAlert ? 0.34 : isCaution ? 0.25 : 0.14;
+
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(s.angle);
+
+      // Sonar cone facing outward
+      const coneLen = radius * 0.36;
+      const coneHalf = 0.36;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, coneLen, -coneHalf, coneHalf);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.globalAlpha = coneAlpha;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Sentry drone body
+      const bodyR = Math.max(5.5, 7.5 * scale);
+      ctx.beginPath();
+      ctx.arc(0, 0, bodyR, 0, Math.PI * 2);
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(2, 2.5 * scale);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing sensor eye
+      ctx.beginPath();
+      ctx.arc(bodyR * 0.45, 0, Math.max(2, 2.6 * scale), 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * Draw rotating reef/steel obstacle bumpers and collision sparks.
    */
   function drawObstaclesAndSparks() {
@@ -1405,6 +1558,9 @@
 
     // Central circular centrifuge machine with multiple rotating rings
     drawCentrifuge();
+
+    // Sound-sensitive sentries patrolling the central walkway
+    drawSentries();
 
     // Rotating obstacles and collision sparks
     drawObstaclesAndSparks();
