@@ -26,9 +26,12 @@
     radius: 0,
   };
 
-  // Ambient underwater particles (plankton / dust motes & faint rising bubbles)
+  // Ambient underwater scene collections
   const PARTICLES = [];
-  const PARTICLE_COUNT = 55;
+  const PARTICLE_COUNT = 68;
+  const PLANTS = [];
+  const CORALS = [];
+  const ROCKS = [];
 
   // Game state
   const state = {
@@ -41,22 +44,93 @@
 
   bestValue.textContent = String(state.best);
 
-  function initParticles() {
+  /**
+   * Initialize procedural reef environment elements using normalized coordinates
+   * so they adapt cleanly across desktop and mobile aspect ratios.
+   */
+  function initEnvironment() {
+    // 1. Particles: drifting plankton, rising bubbles, and glowing bioluminescent spores
     PARTICLES.length = 0;
+    const sporeColors = [
+      "rgba(45, 212, 191,",   // bioluminescent teal
+      "rgba(255, 111, 97,",   // coral glow
+      "rgba(96, 165, 250,",   // deep azure
+      "rgba(192, 132, 252,",  // anemone violet
+    ];
+
     for (let i = 0; i < PARTICLE_COUNT; i++) {
-      const isBubble = i % 6 === 0;
+      const isBubble = i % 7 === 0;
+      const isSpore = !isBubble && i % 4 === 0;
       PARTICLES.push({
         x: Math.random(),
         y: Math.random(),
-        r: isBubble ? 1.5 + Math.random() * 2.5 : 0.7 + Math.random() * 1.4,
-        speedY: isBubble ? 0.025 + Math.random() * 0.035 : 0.005 + Math.random() * 0.012,
+        r: isBubble
+          ? 1.6 + Math.random() * 2.8
+          : isSpore
+          ? 1.8 + Math.random() * 2.6
+          : 0.7 + Math.random() * 1.4,
+        speedY: isBubble
+          ? 0.025 + Math.random() * 0.035
+          : isSpore
+          ? 0.008 + Math.random() * 0.016
+          : 0.004 + Math.random() * 0.01,
         driftPhase: Math.random() * Math.PI * 2,
-        driftSpeed: 0.4 + Math.random() * 0.8,
-        driftAmp: isBubble ? 0.008 : 0.004,
-        alpha: isBubble ? 0.12 + Math.random() * 0.16 : 0.08 + Math.random() * 0.18,
+        driftSpeed: 0.45 + Math.random() * 0.9,
+        driftAmp: isBubble ? 0.008 : isSpore ? 0.01 : 0.004,
+        alpha: isBubble
+          ? 0.14 + Math.random() * 0.18
+          : isSpore
+          ? 0.45 + Math.random() * 0.45
+          : 0.08 + Math.random() * 0.18,
+        pulsePhase: Math.random() * Math.PI * 2,
+        pulseSpeed: 1.5 + Math.random() * 2.5,
+        colorPrefix: sporeColors[i % sporeColors.length],
         isBubble,
+        isSpore,
       });
     }
+
+    // 2. Layered rocks framing the seabed
+    ROCKS.length = 0;
+    const rockDefs = [
+      // Distant dark reef rocks (layer 0)
+      { x: 0.06, w: 0.18, h: 0.12, layer: 0, shade: "#041624" },
+      { x: 0.28, w: 0.16, h: 0.09, layer: 0, shade: "#051b2c" },
+      { x: 0.56, w: 0.2, h: 0.11, layer: 0, shade: "#041827" },
+      { x: 0.84, w: 0.22, h: 0.14, layer: 0, shade: "#041624" },
+      // Foreground reef boulders (layer 1)
+      { x: -0.02, w: 0.18, h: 0.14, layer: 1, shade: "#062033", rim: "rgba(45, 212, 191, 0.22)" },
+      { x: 0.17, w: 0.12, h: 0.07, layer: 1, shade: "#072438", rim: "rgba(56, 189, 248, 0.16)" },
+      { x: 0.78, w: 0.14, h: 0.08, layer: 1, shade: "#072438", rim: "rgba(255, 111, 97, 0.18)" },
+      { x: 0.94, w: 0.2, h: 0.15, layer: 1, shade: "#062033", rim: "rgba(45, 212, 191, 0.24)" },
+    ];
+    ROCKS.push(...rockDefs);
+
+    // 3. Glowing swaying underwater plants / kelp
+    PLANTS.length = 0;
+    const plantDefs = [
+      { x: 0.04, height: 0.28, width: 10, color: "#14b8a6", glow: "rgba(45, 212, 191, 0.55)", phase: 0.2 },
+      { x: 0.08, height: 0.21, width: 7, color: "#06b6d4", glow: "rgba(34, 211, 238, 0.5)", phase: 1.4 },
+      { x: 0.13, height: 0.16, width: 6, color: "#2dd4bf", glow: "rgba(45, 212, 191, 0.45)", phase: 2.3 },
+      { x: 0.24, height: 0.13, width: 6, color: "#34d399", glow: "rgba(52, 211, 153, 0.4)", phase: 3.1 },
+      { x: 0.74, height: 0.14, width: 6, color: "#2dd4bf", glow: "rgba(45, 212, 191, 0.45)", phase: 0.9 },
+      { x: 0.86, height: 0.22, width: 8, color: "#38bdf8", glow: "rgba(56, 189, 248, 0.5)", phase: 2.7 },
+      { x: 0.91, height: 0.3, width: 10, color: "#14b8a6", glow: "rgba(45, 212, 191, 0.55)", phase: 1.8 },
+      { x: 0.96, height: 0.2, width: 7, color: "#a78bfa", glow: "rgba(167, 139, 250, 0.5)", phase: 4.0 },
+    ];
+    PLANTS.push(...plantDefs);
+
+    // 4. Stylized branching corals and glowing anemones
+    CORALS.length = 0;
+    const coralDefs = [
+      { x: 0.11, size: 1.0, type: "branch", color: "#ff6f61", glow: "rgba(255, 111, 97, 0.55)", phase: 0.4 },
+      { x: 0.2, size: 0.78, type: "anemone", color: "#e879f9", glow: "rgba(232, 121, 249, 0.5)", phase: 1.6 },
+      { x: 0.33, size: 0.65, type: "branch", color: "#fb923c", glow: "rgba(251, 146, 60, 0.45)", phase: 2.8 },
+      { x: 0.68, size: 0.7, type: "anemone", color: "#2dd4bf", glow: "rgba(45, 212, 191, 0.5)", phase: 0.8 },
+      { x: 0.8, size: 0.88, type: "branch", color: "#f472b6", glow: "rgba(244, 114, 182, 0.55)", phase: 2.1 },
+      { x: 0.89, size: 0.95, type: "anemone", color: "#ff6f61", glow: "rgba(255, 111, 97, 0.55)", phase: 3.5 },
+    ];
+    CORALS.push(...coralDefs);
   }
 
   /**
@@ -101,20 +175,18 @@
   }
 
   /**
-   * Draw the dark underwater background with subtle rays, vignette, and particles.
+   * Draw the deep underwater gradient, bioluminescent glow, and swaying light shafts.
    */
-  function drawUnderwaterBackground() {
+  function drawUnderwaterBackdrop() {
     const { width, height, centerX, centerY, radius, scale } = view;
 
-    // 1. Deep vertical ocean gradient
     const depthGrad = ctx.createLinearGradient(0, 0, 0, height);
     depthGrad.addColorStop(0, "#05263d");
-    depthGrad.addColorStop(0.42, "#031a2c");
-    depthGrad.addColorStop(1, "#010c17");
+    depthGrad.addColorStop(0.45, "#031a2c");
+    depthGrad.addColorStop(1, "#010b15");
     ctx.fillStyle = depthGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // 2. Subtle bioluminescent ambient glow near center
     const coreGlow = ctx.createRadialGradient(
       centerX,
       centerY,
@@ -129,7 +201,6 @@
     ctx.fillStyle = coreGlow;
     ctx.fillRect(0, 0, width, height);
 
-    // 3. Soft diagonal light shafts from the surface
     ctx.save();
     const rayCount = 4;
     for (let i = 0; i < rayCount; i++) {
@@ -137,23 +208,202 @@
       const topX = width * (0.18 + i * 0.22 + sway);
       const spread = (90 + i * 25) * scale;
 
-      const rayGrad = ctx.createLinearGradient(topX, 0, topX + spread * 0.6, height * 0.78);
-      rayGrad.addColorStop(0, "rgba(64, 196, 214, 0.07)");
+      const rayGrad = ctx.createLinearGradient(topX, 0, topX + spread * 0.6, height * 0.8);
+      rayGrad.addColorStop(0, "rgba(64, 196, 214, 0.075)");
       rayGrad.addColorStop(0.6, "rgba(24, 120, 152, 0.025)");
       rayGrad.addColorStop(1, "rgba(5, 30, 48, 0)");
 
       ctx.beginPath();
       ctx.moveTo(topX - spread * 0.35, 0);
       ctx.lineTo(topX + spread * 0.35, 0);
-      ctx.lineTo(topX + spread * 1.6, height * 0.85);
-      ctx.lineTo(topX - spread * 0.5, height * 0.85);
+      ctx.lineTo(topX + spread * 1.6, height * 0.88);
+      ctx.lineTo(topX - spread * 0.5, height * 0.88);
       ctx.closePath();
       ctx.fillStyle = rayGrad;
       ctx.fill();
     }
     ctx.restore();
+  }
 
-    // 4. Drifting plankton motes and faint rising bubbles
+  /**
+   * Draw a layered rock silhouette mound on the seabed.
+   */
+  function drawRock(rock) {
+    const cx = rock.x * view.width;
+    const rw = rock.w * view.width;
+    const rh = rock.h * view.height;
+    const baseY = view.height + 6;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - rw * 0.6, baseY);
+    ctx.quadraticCurveTo(cx - rw * 0.48, baseY - rh * 0.82, cx - rw * 0.12, baseY - rh * 0.96);
+    ctx.quadraticCurveTo(cx + rw * 0.15, baseY - rh * 1.05, cx + rw * 0.36, baseY - rh * 0.72);
+    ctx.quadraticCurveTo(cx + rw * 0.55, baseY - rh * 0.42, cx + rw * 0.62, baseY);
+    ctx.closePath();
+    ctx.fillStyle = rock.shade;
+    ctx.fill();
+
+    if (rock.rim) {
+      ctx.strokeStyle = rock.rim;
+      ctx.lineWidth = Math.max(1.2, 1.8 * view.scale);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Draw a distant undulating reef floor ridge.
+   */
+  function drawSeabedRidge(yRatio, color, amp, freq, phase) {
+    const baseY = view.height * yRatio;
+    ctx.beginPath();
+    ctx.moveTo(0, view.height);
+    const steps = 28;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = t * view.width;
+      const y = baseY + Math.sin(t * Math.PI * freq + phase) * amp * view.height;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(view.width, view.height);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  /**
+   * Draw a swaying bioluminescent plant/kelp frond with glowing tip.
+   */
+  function drawGlowingPlant(plant) {
+    const baseX = plant.x * view.width;
+    const baseY = view.height + 4;
+    const h = plant.height * view.height;
+    const sway = Math.sin(state.time * 1.15 + plant.phase) * (18 * view.scale);
+    const sway2 = Math.cos(state.time * 0.85 + plant.phase) * (10 * view.scale);
+    const tipX = baseX + sway;
+    const tipY = baseY - h;
+    const pulse = 0.65 + 0.35 * Math.sin(state.time * 2.1 + plant.phase);
+
+    ctx.save();
+    ctx.lineCap = "round";
+
+    // Soft bioluminescent aura at tip
+    const auraRadius = (22 + 10 * pulse) * view.scale;
+    const aura = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, auraRadius);
+    aura.addColorStop(0, plant.glow);
+    aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, auraRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Main curved stem
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY);
+    ctx.bezierCurveTo(
+      baseX - sway2,
+      baseY - h * 0.38,
+      baseX + sway * 0.7,
+      baseY - h * 0.72,
+      tipX,
+      tipY
+    );
+    ctx.strokeStyle = plant.color;
+    ctx.globalAlpha = 0.72;
+    ctx.lineWidth = Math.max(2, plant.width * view.scale * 0.45);
+    ctx.shadowColor = plant.glow;
+    ctx.shadowBlur = 12 * view.scale * pulse;
+    ctx.stroke();
+
+    // Glowing spore bulb on tip
+    ctx.globalAlpha = 0.9 * pulse;
+    ctx.fillStyle = "#e0f2fe";
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, Math.max(2.2, 3.6 * view.scale), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /**
+   * Draw a stylized glowing coral branch or sea anemone.
+   */
+  function drawCoral(coral) {
+    const baseX = coral.x * view.width;
+    const baseY = view.height - view.height * 0.015;
+    const s = coral.size * view.scale;
+    const pulse = 0.7 + 0.3 * Math.sin(state.time * 1.9 + coral.phase);
+    const sway = Math.sin(state.time * 1.4 + coral.phase) * 5 * s;
+
+    ctx.save();
+    ctx.translate(baseX, baseY);
+    ctx.lineCap = "round";
+
+    // Ambient bioluminescent base halo
+    const haloR = 38 * s;
+    const halo = ctx.createRadialGradient(0, -18 * s, 2 * s, 0, -18 * s, haloR);
+    halo.addColorStop(0, coral.glow);
+    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = halo;
+    ctx.globalAlpha = 0.45 * pulse;
+    ctx.beginPath();
+    ctx.arc(0, -18 * s, haloR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = coral.color;
+    ctx.shadowColor = coral.glow;
+    ctx.shadowBlur = 10 * s * pulse;
+
+    if (coral.type === "branch") {
+      ctx.lineWidth = Math.max(2.5, 4.5 * s);
+      const branches = [
+        { x1: 0, y1: 0, cx: -14 * s + sway * 0.5, cy: -28 * s, x2: -22 * s + sway, y2: -48 * s },
+        { x1: -6 * s, y1: -18 * s, cx: -2 * s, cy: -38 * s, x2: -4 * s + sway * 0.8, y2: -58 * s },
+        { x1: 4 * s, y1: -12 * s, cx: 16 * s + sway * 0.5, cy: -30 * s, x2: 24 * s + sway, y2: -46 * s },
+      ];
+      for (const b of branches) {
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        ctx.quadraticCurveTo(b.cx, b.cy, b.x2, b.y2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#fff7ed";
+        ctx.beginPath();
+        ctx.arc(b.x2, b.y2, Math.max(1.8, 2.5 * s), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Glowing anemone tentacles
+      const count = 7;
+      ctx.lineWidth = Math.max(1.8, 2.8 * s);
+      for (let i = 0; i < count; i++) {
+        const angle = -Math.PI * 0.85 + (i / (count - 1)) * Math.PI * 0.7;
+        const len = (24 + (i % 2) * 10) * s;
+        const tx = Math.cos(angle) * len + sway;
+        const ty = Math.sin(angle) * len;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(tx * 0.45, ty * 0.75, tx, ty);
+        ctx.stroke();
+
+        ctx.fillStyle = "#f0f9ff";
+        ctx.beginPath();
+        ctx.arc(tx, ty, Math.max(1.5, 2.2 * s), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Draw drifting plankton, rising bubbles, and pulsing bioluminescent spores.
+   */
+  function drawParticles() {
+    const { width, height, scale } = view;
+
     for (const p of PARTICLES) {
       const px = (p.x + Math.sin(state.time * p.driftSpeed + p.driftPhase) * p.driftAmp) * width;
       const py = p.y * height;
@@ -165,6 +415,21 @@
         ctx.strokeStyle = `rgba(148, 226, 240, ${p.alpha})`;
         ctx.lineWidth = Math.max(0.8, 1 * scale);
         ctx.stroke();
+      } else if (p.isSpore) {
+        const pulse = 0.5 + 0.5 * Math.sin(state.time * p.pulseSpeed + p.pulsePhase);
+        const glowR = pr * 3.8;
+        const grad = ctx.createRadialGradient(px, py, 0, px, py, glowR);
+        grad.addColorStop(0, `${p.colorPrefix} ${p.alpha * pulse})`);
+        grad.addColorStop(1, `${p.colorPrefix} 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(240, 249, 255, ${p.alpha * pulse})`;
+        ctx.beginPath();
+        ctx.arc(px, py, pr * 0.65, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         ctx.beginPath();
         ctx.arc(px, py, pr, 0, Math.PI * 2);
@@ -172,29 +437,61 @@
         ctx.fill();
       }
     }
+  }
 
-    // 5. Edge vignette for deep abyssal framing
+  /**
+   * Draw the abyssal framing vignette.
+   */
+  function drawVignette() {
+    const { width, height, centerX, centerY, minDim } = view;
     const vignette = ctx.createRadialGradient(
       centerX,
       centerY,
-      view.minDim * 0.25,
+      minDim * 0.25,
       centerX,
       centerY,
       Math.max(width, height) * 0.72
     );
     vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-    vignette.addColorStop(1, "rgba(0, 6, 14, 0.58)");
+    vignette.addColorStop(1, "rgba(0, 6, 14, 0.52)");
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, width, height);
   }
 
   /**
-   * Render the responsive HTML5 canvas scene.
+   * Render the full underwater coral reef scene and centrifuge placeholder.
    */
   function render() {
     ctx.clearRect(0, 0, view.width, view.height);
 
-    drawUnderwaterBackground();
+    // Background water & light rays
+    drawUnderwaterBackdrop();
+
+    // Distant reef shelf & rocks
+    drawSeabedRidge(0.9, "#031522", 0.025, 2.4, 0.5);
+    for (const rock of ROCKS) {
+      if (rock.layer === 0) drawRock(rock);
+    }
+
+    // Glowing swaying plants
+    for (const plant of PLANTS) {
+      drawGlowingPlant(plant);
+    }
+
+    // Foreground reef ridge, rocks, and glowing corals
+    drawSeabedRidge(0.955, "#041a2a", 0.018, 3.2, 2.1);
+    for (const coral of CORALS) {
+      drawCoral(coral);
+    }
+    for (const rock of ROCKS) {
+      if (rock.layer === 1) drawRock(rock);
+    }
+
+    // Bioluminescent spores, plankton, and rising bubbles
+    drawParticles();
+
+    // Subtle abyssal vignette
+    drawVignette();
 
     // Placeholder centrifuge ring to verify responsive centering and scaling
     ctx.save();
@@ -246,7 +543,7 @@
   startButton.addEventListener("click", startGame);
 
   // Initialize
-  initParticles();
+  initEnvironment();
   resizeCanvas();
   requestAnimationFrame(loop);
 })();
