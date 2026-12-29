@@ -8,6 +8,11 @@
   const overlay = document.getElementById("overlay");
   const startButton = document.getElementById("startButton");
   const scoreValue = document.getElementById("scoreValue");
+  const oresValue = document.getElementById("oresValue");
+  const timerValue = document.getElementById("timerValue");
+  const levelValue = document.getElementById("levelValue");
+  const alertBadge = document.getElementById("alertBadge");
+  const alertValue = document.getElementById("alertValue");
   const bestValue = document.getElementById("bestValue");
 
   // Reference design size used to compute a consistent scale on desktop & mobile
@@ -37,12 +42,39 @@
   const state = {
     running: false,
     score: 0,
+    ores: 0,
+    level: 1,
+    elapsed: 0,
+    guardStatus: "clear", // "clear" | "caution" | "alert"
     best: Number(localStorage.getItem("coralCentrifugeBest") || 0),
     time: 0,
     lastFrameTime: 0,
   };
 
-  bestValue.textContent = String(state.best);
+  function formatTime(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function setGuardStatus(status) {
+    state.guardStatus = status;
+    alertBadge.classList.remove("status-clear", "status-caution", "status-alert");
+    alertBadge.classList.add(`status-${status}`);
+    alertValue.textContent = status.toUpperCase();
+  }
+
+  function updateHUD() {
+    scoreValue.textContent = String(state.score);
+    oresValue.textContent = String(state.ores);
+    levelValue.textContent = String(state.level);
+    timerValue.textContent = formatTime(state.elapsed);
+    bestValue.textContent = String(state.best);
+  }
+
+  updateHUD();
+  setGuardStatus("clear");
 
   /**
    * Initialize procedural reef environment elements using normalized coordinates
@@ -164,6 +196,11 @@
    */
   function update(dt) {
     state.time += dt;
+
+    if (state.running) {
+      state.elapsed += dt;
+      timerValue.textContent = formatTime(state.elapsed);
+    }
 
     for (const p of PARTICLES) {
       p.y -= p.speedY * dt;
@@ -533,7 +570,11 @@
   function startGame() {
     state.running = true;
     state.score = 0;
-    scoreValue.textContent = "0";
+    state.ores = 0;
+    state.level = 1;
+    state.elapsed = 0;
+    setGuardStatus("clear");
+    updateHUD();
     overlay.classList.add("hidden");
   }
 
