@@ -506,7 +506,166 @@
   }
 
   /**
-   * Render the full underwater coral reef scene and centrifuge placeholder.
+   * Draw the circular centrifuge machine in the center with multiple rotating rings.
+   */
+  function drawCentrifuge() {
+    const { centerX, centerY, radius, scale } = view;
+    const speedMult = state.running ? 1.8 : 0.55;
+    const t = state.time * speedMult;
+    const useGlow = settings.glow;
+    const pulse = 0.72 + 0.28 * Math.sin(state.time * 2.4);
+
+    ctx.save();
+    ctx.translate(centerX, centerY);
+
+    // 1. Ambient outer halo
+    if (useGlow) {
+      const halo = ctx.createRadialGradient(0, 0, radius * 0.4, 0, 0, radius * 1.45);
+      halo.addColorStop(0, "rgba(45, 212, 191, 0.22)");
+      halo.addColorStop(0.55, "rgba(14, 116, 144, 0.08)");
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Outer static housing ring with metallic bevel & bolts
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.06, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(8, 47, 73, 0.85)";
+    ctx.lineWidth = Math.max(8, radius * 0.09);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.1, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(45, 212, 191, 0.28)";
+    ctx.lineWidth = Math.max(1.2, 1.8 * scale);
+    ctx.stroke();
+
+    const boltCount = 12;
+    for (let i = 0; i < boltCount; i++) {
+      const a = (i / boltCount) * Math.PI * 2;
+      const bx = Math.cos(a) * radius * 1.06;
+      const by = Math.sin(a) * radius * 1.06;
+      ctx.beginPath();
+      ctx.arc(bx, by, Math.max(2, radius * 0.018), 0, Math.PI * 2);
+      ctx.fillStyle = i % 3 === 0 ? "rgba(45, 212, 191, 0.85)" : "rgba(148, 197, 216, 0.45)";
+      ctx.fill();
+    }
+
+    // 3. Ring 1 (Outer): clockwise segmented turbine arcs
+    ctx.save();
+    ctx.rotate(t * 0.42);
+    const outerArcs = 4;
+    const outerR = radius * 0.94;
+    ctx.lineCap = "round";
+    for (let i = 0; i < outerArcs; i++) {
+      const start = (i / outerArcs) * Math.PI * 2 + 0.14;
+      const end = start + Math.PI / 2 - 0.36;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, start, end);
+      ctx.strokeStyle = i % 2 === 0 ? "#2dd4bf" : "rgba(56, 189, 248, 0.85)";
+      ctx.lineWidth = Math.max(4, radius * 0.042);
+      if (useGlow) {
+        ctx.shadowColor = "rgba(45, 212, 191, 0.65)";
+        ctx.shadowBlur = 12 * scale;
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 4. Ring 2 (Middle-Outer): counter-clockwise notched gear track
+    ctx.save();
+    ctx.rotate(-t * 0.72);
+    const midOuterR = radius * 0.76;
+    ctx.beginPath();
+    ctx.arc(0, 0, midOuterR, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(15, 76, 108, 0.75)";
+    ctx.lineWidth = Math.max(5, radius * 0.055);
+    ctx.stroke();
+
+    const teeth = 16;
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (midOuterR - radius * 0.045), Math.sin(a) * (midOuterR - radius * 0.045));
+      ctx.lineTo(Math.cos(a) * (midOuterR + radius * 0.045), Math.sin(a) * (midOuterR + radius * 0.045));
+      ctx.strokeStyle = i % 4 === 0 ? "#ff6f61" : "rgba(148, 226, 240, 0.5)";
+      ctx.lineWidth = Math.max(2, radius * 0.018);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 5. Ring 3 (Middle-Inner): clockwise coral power arcs with radial struts
+    ctx.save();
+    ctx.rotate(t * 1.15);
+    const midInnerR = radius * 0.56;
+    const strutCount = 3;
+    ctx.lineCap = "round";
+    for (let i = 0; i < strutCount; i++) {
+      const a = (i / strutCount) * Math.PI * 2;
+      // Strut connecting to core
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * radius * 0.24, Math.sin(a) * radius * 0.24);
+      ctx.lineTo(Math.cos(a) * midInnerR, Math.sin(a) * midInnerR);
+      ctx.strokeStyle = "rgba(255, 111, 97, 0.48)";
+      ctx.lineWidth = Math.max(2, radius * 0.022);
+      ctx.stroke();
+
+      // Coral arc segment
+      ctx.beginPath();
+      ctx.arc(0, 0, midInnerR, a - 0.52, a + 0.52);
+      ctx.strokeStyle = "#ff6f61";
+      ctx.lineWidth = Math.max(4, radius * 0.042);
+      if (useGlow) {
+        ctx.shadowColor = "rgba(255, 111, 97, 0.7)";
+        ctx.shadowBlur = 12 * scale * pulse;
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 6. Ring 4 (Inner): fast counter-clockwise dashed precision ring
+    ctx.save();
+    ctx.rotate(-t * 1.85);
+    const innerR = radius * 0.36;
+    ctx.setLineDash([radius * 0.08, radius * 0.07]);
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.78)";
+    ctx.lineWidth = Math.max(2, radius * 0.02);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // 7. Central bioluminescent reactor core
+    const coreR = radius * 0.21;
+    const coreGrad = ctx.createRadialGradient(0, 0, coreR * 0.1, 0, 0, coreR);
+    coreGrad.addColorStop(0, "#f0f9ff");
+    coreGrad.addColorStop(0.45, "#2dd4bf");
+    coreGrad.addColorStop(1, "rgba(6, 78, 102, 0.9)");
+
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+    ctx.fillStyle = coreGrad;
+    if (useGlow) {
+      ctx.shadowColor = "rgba(45, 212, 191, 0.9)";
+      ctx.shadowBlur = 22 * scale * pulse;
+    }
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR * 1.15, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(45, 212, 191, 0.5)";
+    ctx.lineWidth = Math.max(1.5, 2 * scale);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /**
+   * Render the full underwater coral reef scene and centrifuge machine.
    */
   function render() {
     ctx.clearRect(0, 0, view.width, view.height);
@@ -540,25 +699,8 @@
     // Subtle abyssal vignette
     drawVignette();
 
-    // Placeholder centrifuge ring to verify responsive centering and scaling
-    ctx.save();
-    ctx.translate(view.centerX, view.centerY);
-
-    ctx.beginPath();
-    ctx.arc(0, 0, view.radius, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(45, 212, 191, 0.3)";
-    ctx.lineWidth = Math.max(3, view.radius * 0.032);
-    ctx.stroke();
-
-    const angle = state.time * (state.running ? 1.4 : 0.45);
-    ctx.beginPath();
-    ctx.arc(0, 0, view.radius, angle, angle + Math.PI * 0.45);
-    ctx.strokeStyle = "#ff6f61";
-    ctx.lineWidth = Math.max(5, view.radius * 0.048);
-    ctx.lineCap = "round";
-    ctx.stroke();
-
-    ctx.restore();
+    // Central circular centrifuge machine with multiple rotating rings
+    drawCentrifuge();
   }
 
   /**
