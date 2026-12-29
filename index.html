@@ -48,11 +48,70 @@
       </div>
     </header>
 
-    <section id="overlay" class="overlay">
-      <div class="overlay-card">
+    <!-- Main Menu Overlay -->
+    <section id="overlay" class="overlay" aria-label="Main Menu">
+      <div class="overlay-card menu-card">
+        <span class="menu-eyebrow">Underwater Stealth Arcade</span>
         <h1 class="title">Coral Centrifuge</h1>
-        <p class="subtitle">Canvas configured and ready.</p>
-        <button id="startButton" type="button" class="btn">Start</button>
+        <p class="subtitle">Harvest glowing ores, evade the reef guards, and master the current.</p>
+
+        <nav class="menu-actions" aria-label="Game Menu">
+          <button id="startButton" type="button" class="btn btn-primary">Play</button>
+          <button id="howToButton" type="button" class="btn btn-secondary">How to Play</button>
+          <button id="settingsButton" type="button" class="btn btn-secondary">Settings</button>
+          <button id="exitButton" type="button" class="btn btn-ghost">Exit</button>
+        </nav>
+      </div>
+    </section>
+
+    <!-- How to Play Modal -->
+    <section id="howToModal" class="overlay hidden" aria-label="How to Play">
+      <div class="overlay-card modal-card">
+        <h2 class="modal-title">How to Play</h2>
+        <ul class="instructions-list">
+          <li><strong>Move:</strong> Use Arrow Keys / WASD on desktop, or drag/touch on mobile.</li>
+          <li><strong>Collect Ores:</strong> Gather glowing bioluminescent ores around the centrifuge ring.</li>
+          <li><strong>Avoid Guards:</strong> Watch the <em>Guard Status</em> indicator in the HUD. Stay out of sight when it shifts to <em>CAUTION</em> or <em>ALERT</em>.</li>
+          <li><strong>Level Up:</strong> Collect enough ores before time runs out to advance to deeper levels.</li>
+        </ul>
+        <button type="button" class="btn btn-primary modal-close" data-close="howToModal">Back</button>
+      </div>
+    </section>
+
+    <!-- Settings Modal -->
+    <section id="settingsModal" class="overlay hidden" aria-label="Settings">
+      <div class="overlay-card modal-card">
+        <h2 class="modal-title">Settings</h2>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>Sound Effects</span>
+            <input id="settingSound" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Bioluminescent Glow</span>
+            <input id="settingGlow" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Difficulty</span>
+            <select id="settingDifficulty" class="setting-select">
+              <option value="easy">Easy</option>
+              <option value="normal" selected>Normal</option>
+              <option value="hard">Hard</option>
+            </select>
+          </label>
+        </div>
+        <button type="button" class="btn btn-primary modal-close" data-close="settingsModal">Back</button>
+      </div>
+    </section>
+
+    <!-- Exit Modal -->
+    <section id="exitModal" class="overlay hidden" aria-label="Exit Game">
+      <div class="overlay-card modal-card">
+        <h2 class="modal-title">Leaving the Reef?</h2>
+        <p class="subtitle">Your best score and settings are saved locally. Close this tab or return to the menu anytime.</p>
+        <div class="menu-actions">
+          <button type="button" class="btn btn-primary modal-close" data-close="exitModal">Return to Menu</button>
+        </div>
       </div>
     </section>
   </main>

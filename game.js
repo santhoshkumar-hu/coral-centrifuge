@@ -7,6 +7,16 @@
 
   const overlay = document.getElementById("overlay");
   const startButton = document.getElementById("startButton");
+  const howToButton = document.getElementById("howToButton");
+  const settingsButton = document.getElementById("settingsButton");
+  const exitButton = document.getElementById("exitButton");
+  const howToModal = document.getElementById("howToModal");
+  const settingsModal = document.getElementById("settingsModal");
+  const exitModal = document.getElementById("exitModal");
+  const settingSound = document.getElementById("settingSound");
+  const settingGlow = document.getElementById("settingGlow");
+  const settingDifficulty = document.getElementById("settingDifficulty");
+
   const scoreValue = document.getElementById("scoreValue");
   const oresValue = document.getElementById("oresValue");
   const timerValue = document.getElementById("timerValue");
@@ -578,10 +588,57 @@
     overlay.classList.add("hidden");
   }
 
+  // Load saved settings
+  const settings = {
+    sound: localStorage.getItem("coralCentrifugeSound") !== "false",
+    glow: localStorage.getItem("coralCentrifugeGlow") !== "false",
+    difficulty: localStorage.getItem("coralCentrifugeDifficulty") || "normal",
+  };
+
+  settingSound.checked = settings.sound;
+  settingGlow.checked = settings.glow;
+  settingDifficulty.value = settings.difficulty;
+
+  function saveSettings() {
+    settings.sound = settingSound.checked;
+    settings.glow = settingGlow.checked;
+    settings.difficulty = settingDifficulty.value;
+    localStorage.setItem("coralCentrifugeSound", String(settings.sound));
+    localStorage.setItem("coralCentrifugeGlow", String(settings.glow));
+    localStorage.setItem("coralCentrifugeDifficulty", settings.difficulty);
+  }
+
+  function showModal(modalEl) {
+    overlay.classList.add("hidden");
+    modalEl.classList.remove("hidden");
+  }
+
+  function closeModal(modalEl) {
+    modalEl.classList.add("hidden");
+    if (!state.running) {
+      overlay.classList.remove("hidden");
+    }
+  }
+
   // Event listeners
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("orientationchange", resizeCanvas);
   startButton.addEventListener("click", startGame);
+  howToButton.addEventListener("click", () => showModal(howToModal));
+  settingsButton.addEventListener("click", () => showModal(settingsModal));
+  exitButton.addEventListener("click", () => showModal(exitModal));
+
+  document.querySelectorAll(".modal-close").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("data-close");
+      const target = document.getElementById(targetId);
+      if (target) closeModal(target);
+    });
+  });
+
+  settingSound.addEventListener("change", saveSettings);
+  settingGlow.addEventListener("change", saveSettings);
+  settingDifficulty.addEventListener("change", saveSettings);
 
   // Initialize
   initEnvironment();
