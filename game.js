@@ -96,6 +96,16 @@
   // Floating feedback popups (e.g. "+25", "REJECTED")
   const FEEDBACKS = [];
 
+  // Rotating obstacle bumpers inside the centrifuge ring lanes
+  const OBSTACLES = [
+    { laneRatio: 0.94, angle: 1.55, speed: -0.35, radius: 13 },
+    { laneRatio: 0.76, angle: 3.9, speed: 0.48, radius: 14 },
+    { laneRatio: 0.56, angle: 5.4, speed: -0.58, radius: 12 },
+  ];
+
+  // Short-lived collision spark particles
+  const SPARKS = [];
+
   // Smooth player-controlled centrifuge rotation state
   const centrifuge = {
     rotation: 0,
@@ -332,6 +342,22 @@
     FEEDBACKS.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
   }
 
+  function spawnSparks(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 45 + Math.random() * 85;
+      SPARKS.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        color,
+        life: 0.35 + Math.random() * 0.25,
+        maxLife: 0.6,
+      });
+    }
+  }
+
   /**
    * Shortest signed angle difference between two angles in [-PI, PI].
    */
@@ -365,6 +391,23 @@
     // Decay collector flash timers
     for (const col of COLLECTORS) {
       if (col.flash > 0) col.flash = Math.max(0, col.flash - dt * 2.4);
+    }
+
+    // Update collision sparks
+    for (let i = SPARKS.length - 1; i >= 0; i--) {
+      const sp = SPARKS[i];
+      sp.life -= dt;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vx *= 0.92;
+      sp.vy *= 0.92;
+      if (sp.life <= 0) SPARKS.splice(i, 1);
+    }
+
+    // Rotate obstacles along their lanes
+    const obsSpeedMult = state.running ? 1.0 : 0.35;
+    for (const obs of OBSTACLES) {
+      obs.angle += (obs.speed * obsSpeedMult + centrifuge.angularVel * 0.3) * dt;
     }
 
     // Update floating feedback texts
@@ -406,6 +449,7 @@
             matchedCol.flashType = "accept";
             updateHUD();
             spawnFeedback(ox, oy, `+${def.points}`, def.color);
+            spawnSparks(ox, oy, def.color, 12);
           } else {
             // Rejected: bounce ore back into its lane
             ore.ejecting = false;
@@ -415,6 +459,7 @@
               matchedCol.flashType = "reject";
             }
             spawnFeedback(ox, oy, "REJECTED", "#f87171");
+            spawnSparks(ox, oy, "#f87171", 10);
           }
         }
         continue;
@@ -435,11 +480,82 @@
       ore.radialVel *= radDamp;
       ore.radiusOffset += ore.radialVel * dt;
 
-      // 3. Self-rotation velocity with gentle fluid friction & baseline current spin
+      // 3. Centrifuge wall collision (inner core wall & outer housing wall)
+      const minWall = 0.34;
+      const maxWall = 1.01;
+      const totalRatio = ore.laneRatio + ore.radiusOffset;
+      if (totalRatio < minWall) {
+        ore.radiusOffset = minWall - ore.laneRatio;
+        ore.radialVel = Math.abs(ore.radialVel) * 0.65;
+        ore.spinVel += 0.8;
+      } else if (totalRatio > maxWall) {
+        ore.radiusOffset = maxWall - ore.laneRatio;
+        ore.radialVel = -Math.abs(ore.radialVel) * 0.65;
+        ore.spinVel -= 0.8;
+      }
+
+      // 4. Self-rotation velocity with gentle fluid friction & baseline current spin
       const baseSpin = (ore.type === "abyssal" ? 1.5 : ore.type === "coral" ? -0.7 : 0.95) * speedMult;
       ore.spinVel += (baseSpin - ore.spinVel) * 0.8 * dt;
       ore.spinVel *= spinDamp;
       ore.spin += ore.spinVel * dt;
+    }
+
+    // 5. Ore ↔ Obstacle collision detection (elastic bounce + sparks)
+    for (const ore of ORES) {
+      if (ore.collected) continue;
+      const oreR = view.radius * (ore.laneRatio + ore.radiusOffset);
+      const ox = view.centerX + Math.cos(ore.angle) * oreR;
+      const oy = view.centerY + Math.sin(ore.angle) * oreR;
+      const oreSize = ORE_TYPES[ore.type].size * view.scale;
+
+      for (const obs of OBSTACLES) {
+        const obsR = view.radius * obs.laneRatio;
+        const bx = view.centerX + Math.cos(obs.angle) * obsR;
+        const by = view.centerY + Math.sin(obs.angle) * obsR;
+        const minDist = oreSize + obs.radius * view.scale;
+        const dx = ox - bx;
+        const dy = oy - by;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist > 0 && dist < minDist) {
+          // Push ore apart along the angular/radial direction
+          const diffA = angleDiff(ore.angle, obs.angle);
+          ore.angularVel += (diffA >= 0 ? 1 : -1) * 1.3;
+          ore.radialVel += (oreR >= obsR ? 1 : -1) * 0.8;
+          ore.spinVel += (diffA >= 0 ? 1 : -1) * 2.5;
+          if (ore.ejecting) {
+            ore.ejecting = false;
+          }
+          spawnSparks((ox + bx) / 2, (oy + by) / 2, "#fbbf24", 6);
+        }
+      }
+    }
+
+    // 6. Ore ↔ Ore collision detection (prevent overlap)
+    for (let i = 0; i < ORES.length; i++) {
+      const a = ORES[i];
+      if (a.collected) continue;
+      for (let j = i + 1; j < ORES.length; j++) {
+        const b = ORES[j];
+        if (b.collected) continue;
+        const ar = view.radius * (a.laneRatio + a.radiusOffset);
+        const br = view.radius * (b.laneRatio + b.radiusOffset);
+        const ax = view.centerX + Math.cos(a.angle) * ar;
+        const ay = view.centerY + Math.sin(a.angle) * ar;
+        const bx = view.centerX + Math.cos(b.angle) * br;
+        const by = view.centerY + Math.sin(b.angle) * br;
+        const minDist = (ORE_TYPES[a.type].size + ORE_TYPES[b.type].size) * view.scale;
+        const dist = Math.hypot(ax - bx, ay - by);
+
+        if (dist > 0 && dist < minDist) {
+          const push = (angleDiff(a.angle, b.angle) >= 0 ? 1 : -1) * 0.55;
+          a.angularVel += push;
+          b.angularVel -= push;
+          a.spinVel += push * 1.4;
+          b.spinVel -= push * 1.4;
+        }
+      }
     }
   }
 
@@ -1113,7 +1229,58 @@
   }
 
   /**
-   * Render the full underwater coral reef scene, centrifuge, collectors, and ores.
+   * Draw rotating reef/steel obstacle bumpers and collision sparks.
+   */
+  function drawObstaclesAndSparks() {
+    const { centerX, centerY, radius, scale } = view;
+
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    for (const obs of OBSTACLES) {
+      const r = radius * obs.laneRatio;
+      const x = Math.cos(obs.angle) * r;
+      const y = Math.sin(obs.angle) * r;
+      const s = obs.radius * scale;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(obs.angle + state.time * 0.8);
+      ctx.beginPath();
+      ctx.arc(0, 0, s, 0, Math.PI * 2);
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = Math.max(2, 2.5 * scale);
+      ctx.fill();
+      ctx.stroke();
+
+      // Hazard cross inside bumper
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.45, -s * 0.45);
+      ctx.lineTo(s * 0.45, s * 0.45);
+      ctx.moveTo(s * 0.45, -s * 0.45);
+      ctx.lineTo(-s * 0.45, s * 0.45);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+      ctx.lineWidth = Math.max(1.5, 2 * scale);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Sparks
+    for (const sp of SPARKS) {
+      const alpha = Math.max(0, sp.life / sp.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, Math.max(1.8, 2.6 * scale), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Render the full underwater coral reef scene, centrifuge, collectors, obstacles, and ores.
    */
   function render() {
     ctx.clearRect(0, 0, view.width, view.height);
@@ -1152,6 +1319,9 @@
 
     // Central circular centrifuge machine with multiple rotating rings
     drawCentrifuge();
+
+    // Rotating obstacles and collision sparks
+    drawObstaclesAndSparks();
 
     // Three unique collectible ore types orbiting the centrifuge
     drawOres();
