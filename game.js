@@ -234,8 +234,18 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  // Physics constants for underwater ore motion
+  const ORE_PHYSICS = {
+    waterDrag: 0.96,      // Fluid damping on angular velocity
+    radialDrag: 0.88,     // Fluid damping on radial velocity
+    spinDrag: 0.985,      // Fluid damping on self-rotation
+    laneSpring: 12.0,     // Gentle restoring force toward the ore's lane
+    ringCoupling: 0.48,   // How strongly the centrifuge ring drags the ore
+    centrifugalPush: 0.12 // Subtle outward drift from angular velocity
+  };
+
   /**
-   * Populate the centrifuge lanes with the 3 collectible ore types.
+   * Populate the centrifuge lanes with physics-enabled collectible ores.
    */
   function spawnOres() {
     ORES.length = 0;
@@ -253,12 +263,18 @@
 
     layout.forEach((item, i) => {
       const def = ORE_TYPES[item.type];
+      const dir = item.lane % 2 === 0 ? 1 : -1;
       ORES.push({
         id: i,
         type: item.type,
         laneRatio: laneRatios[item.lane],
+        radiusOffset: 0,
+        radialVel: 0,
         angle: item.angle,
-        speed: def.speed * (item.lane % 2 === 0 ? 1 : -1),
+        angularVel: def.speed * dir * 0.6,
+        targetSpeed: def.speed * dir,
+        spin: i * 0.8,
+        spinVel: (item.type === "abyssal" ? 1.8 : item.type === "coral" ? -0.9 : 1.1) * dir,
         bobPhase: i * 1.15,
         collected: false,
       });
@@ -266,7 +282,42 @@
   }
 
   /**
-   * Update ambient underwater elements, orbiting ores, and game state.
+   * Integrate physics-based ore movement (velocity, rotation, and fluid friction).
+   */
+  function updateOres(dt) {
+    const speedMult = state.running ? 1.0 : 0.42;
+    const angDamp = Math.pow(ORE_PHYSICS.waterDrag, dt * 60);
+    const radDamp = Math.pow(ORE_PHYSICS.radialDrag, dt * 60);
+    const spinDamp = Math.pow(ORE_PHYSICS.spinDrag, dt * 60);
+
+    for (const ore of ORES) {
+      if (ore.collected) continue;
+
+      // 1. Angular acceleration from centrifuge ring coupling + water friction
+      const desiredVel = ore.targetSpeed * speedMult;
+      const torque = (desiredVel - ore.angularVel) * ORE_PHYSICS.ringCoupling;
+      ore.angularVel += torque * dt * 8;
+      ore.angularVel *= angDamp;
+      ore.angle += ore.angularVel * dt;
+
+      // 2. Radial physics: centrifugal push + lane spring restoring force + damping
+      const centrifugal = ore.angularVel * ore.angularVel * ORE_PHYSICS.centrifugalPush;
+      const bobTarget = Math.sin(state.time * 2.2 + ore.bobPhase) * 0.015;
+      const springForce = (bobTarget - ore.radiusOffset) * ORE_PHYSICS.laneSpring;
+      ore.radialVel += (centrifugal + springForce) * dt;
+      ore.radialVel *= radDamp;
+      ore.radiusOffset += ore.radialVel * dt;
+
+      // 3. Self-rotation velocity with gentle fluid friction & baseline current spin
+      const baseSpin = (ore.type === "abyssal" ? 1.5 : ore.type === "coral" ? -0.7 : 0.95) * speedMult;
+      ore.spinVel += (baseSpin - ore.spinVel) * 0.8 * dt;
+      ore.spinVel *= spinDamp;
+      ore.spin += ore.spinVel * dt;
+    }
+  }
+
+  /**
+   * Update ambient underwater elements, physics-based ores, and game state.
    */
   function update(dt) {
     state.time += dt;
@@ -276,12 +327,7 @@
       timerValue.textContent = formatTime(state.elapsed);
     }
 
-    const oreSpeedMult = state.running ? 1.0 : 0.4;
-    for (const ore of ORES) {
-      if (!ore.collected) {
-        ore.angle += ore.speed * oreSpeedMult * dt;
-      }
-    }
+    updateOres(dt);
 
     for (const p of PARTICLES) {
       p.y -= p.speedY * dt;
@@ -749,8 +795,7 @@
       if (ore.collected) continue;
 
       const def = ORE_TYPES[ore.type];
-      const bob = Math.sin(state.time * 2.8 + ore.bobPhase) * 3 * scale;
-      const r = radius * ore.laneRatio + bob;
+      const r = radius * (ore.laneRatio + ore.radiusOffset);
       const x = Math.cos(ore.angle) * r;
       const y = Math.sin(ore.angle) * r;
       const s = def.size * scale;
@@ -773,7 +818,7 @@
 
       if (ore.type === "aether") {
         // Type 1: Aether Shard (Cyan diamond crystal + orbiting sparkle)
-        ctx.rotate(state.time * 0.9 + ore.bobPhase);
+        ctx.rotate(ore.spin);
         ctx.beginPath();
         ctx.moveTo(0, -s * 1.15);
         ctx.lineTo(s * 0.75, 0);
@@ -811,7 +856,7 @@
         ctx.lineWidth = Math.max(1.2, 1.8 * scale);
         ctx.stroke();
 
-        ctx.rotate(-state.time * 0.6 + ore.bobPhase);
+        ctx.rotate(ore.spin);
         ctx.beginPath();
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * Math.PI * 2;
@@ -835,7 +880,7 @@
         ctx.fill();
       } else {
         // Type 3: Abyssal Prism (Violet 4-point star + twin orbiting motes)
-        ctx.rotate(state.time * 1.4 + ore.bobPhase);
+        ctx.rotate(ore.spin);
         ctx.beginPath();
         const spikes = 4;
         for (let i = 0; i < spikes * 2; i++) {
