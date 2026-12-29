@@ -52,9 +52,9 @@ body {
 
 #hud {
   position: absolute;
-  top: clamp(12px, 2.5vh, 24px);
-  left: clamp(12px, 3vw, 32px);
-  right: clamp(12px, 3vw, 32px);
+  top: max(clamp(12px, 2.5vh, 24px), env(safe-area-inset-top));
+  left: max(clamp(12px, 3vw, 32px), env(safe-area-inset-left));
+  right: max(clamp(12px, 3vw, 32px), env(safe-area-inset-right));
   display: flex;
   justify-content: space-between;
   pointer-events: none;
