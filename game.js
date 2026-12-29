@@ -24,6 +24,7 @@
 
   const scoreValue = document.getElementById("scoreValue");
   const oresValue = document.getElementById("oresValue");
+  const livesValue = document.getElementById("livesValue");
   const timerValue = document.getElementById("timerValue");
   const timerCard = timerValue.closest(".hud-timer");
   const levelValue = document.getElementById("levelValue");
@@ -139,11 +140,15 @@
     right: false,
   };
 
+  const MAX_MISTAKES = 3;
+
   // Game state
   const state = {
     running: false,
     score: 0,
     ores: 0,
+    mistakes: 0,
+    detectionCooldown: 0,
     level: 1,
     elapsed: 0,
     timeLeft: 60,
@@ -181,9 +186,24 @@
   function updateHUD() {
     scoreValue.textContent = String(state.score);
     oresValue.textContent = String(state.ores);
+    const left = Math.max(0, MAX_MISTAKES - state.mistakes);
+    livesValue.textContent = "●".repeat(left) + "○".repeat(MAX_MISTAKES - left);
     levelValue.textContent = String(state.level);
     updateTimerUI();
     bestValue.textContent = String(state.best);
+  }
+
+  function registerMistake(reason, x = view.centerX, y = view.centerY) {
+    if (!state.running) return;
+    state.mistakes += 1;
+    updateHUD();
+    spawnFeedback(x, y, reason, "#f87171");
+    if (state.mistakes >= MAX_MISTAKES) {
+      state.running = false;
+      rotationControls.classList.add("hidden");
+      spawnFeedback(view.centerX, view.centerY, "GAME OVER", "#f87171");
+      overlay.classList.remove("hidden");
+    }
   }
 
   updateHUD();
@@ -566,6 +586,10 @@
       if (s.alertLevel > maxAlert) maxAlert = s.alertLevel;
     }
 
+    if (state.detectionCooldown > 0) {
+      state.detectionCooldown = Math.max(0, state.detectionCooldown - dt);
+    }
+
     // React to noise meter thresholds (idle / suspicious / alert)
     const nextStatus =
       state.noise >= 70 || maxAlert >= 0.72
@@ -575,6 +599,12 @@
         : "idle";
     if (nextStatus !== state.guardStatus) {
       setGuardStatus(nextStatus);
+    }
+
+    // Penalize guard detection once per cooldown window
+    if (state.running && state.guardStatus === "alert" && state.detectionCooldown <= 0) {
+      state.detectionCooldown = 4.0;
+      registerMistake("DETECTED!");
     }
   }
 
@@ -680,9 +710,13 @@
               matchedCol.flash = 1.0;
               matchedCol.flashType = "reject";
             }
-            spawnFeedback(ox, oy, "REJECTED", "#f87171");
             spawnSparks(ox, oy, "#f87171", 10);
             emitNoise(ox, oy, 0.95, ore.angle);
+            if (matchedCol) {
+              registerMistake("REJECTED", ox, oy);
+            } else {
+              spawnFeedback(ox, oy, "REJECTED", "#f87171");
+            }
           }
         }
         continue;
@@ -1714,6 +1748,8 @@
     state.running = true;
     state.score = 0;
     state.ores = 0;
+    state.mistakes = 0;
+    state.detectionCooldown = 0;
     state.level = 1;
     state.elapsed = 0;
     state.timeLeft = LEVELS[0].timeLimit;

@@ -113,6 +113,14 @@ body {
   color: var(--accent-teal);
 }
 
+.hud-lives {
+  font-size: clamp(14px, 2vw, 18px);
+  letter-spacing: 0.18em;
+  line-height: 1.25;
+  color: #fb7185;
+  text-shadow: 0 0 8px rgba(251, 113, 133, 0.55);
+}
+
 .hud-noise {
   min-width: clamp(78px, 10vw, 124px);
 }
