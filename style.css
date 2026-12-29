@@ -160,25 +160,30 @@ body {
 }
 
 /* Guard alert status states */
+.hud-alert.status-idle,
 .hud-alert.status-clear {
   border-color: rgba(52, 211, 153, 0.32);
 }
 
+.hud-alert.status-idle .hud-status-text,
 .hud-alert.status-clear .hud-status-text {
   color: #34d399;
 }
 
+.hud-alert.status-suspicious,
 .hud-alert.status-caution {
   border-color: rgba(251, 191, 36, 0.55);
   background: rgba(66, 44, 8, 0.55);
 }
 
+.hud-alert.status-suspicious .status-dot,
 .hud-alert.status-caution .status-dot {
   background: #fbbf24;
   box-shadow: 0 0 10px #fbbf24;
   animation: pulseDot 1.1s ease-in-out infinite;
 }
 
+.hud-alert.status-suspicious .hud-status-text,
 .hud-alert.status-caution .hud-status-text {
   color: #fbbf24;
 }

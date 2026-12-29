@@ -146,7 +146,7 @@
     level: 1,
     elapsed: 0,
     noise: 0, // 0..100
-    guardStatus: "clear", // "clear" | "caution" | "alert"
+    guardStatus: "idle", // "idle" | "suspicious" | "alert"
     best: Number(localStorage.getItem("coralCentrifugeBest") || 0),
     time: 0,
     lastFrameTime: 0,
@@ -161,7 +161,7 @@
 
   function setGuardStatus(status) {
     state.guardStatus = status;
-    alertBadge.classList.remove("status-clear", "status-caution", "status-alert");
+    alertBadge.classList.remove("status-idle", "status-suspicious", "status-alert", "status-clear", "status-caution");
     alertBadge.classList.add(`status-${status}`);
     alertValue.textContent = status.toUpperCase();
   }
@@ -175,7 +175,7 @@
   }
 
   updateHUD();
-  setGuardStatus("clear");
+  setGuardStatus("idle");
 
   /**
    * Initialize procedural reef environment elements using normalized coordinates
@@ -471,8 +471,13 @@
       if (s.alertLevel > maxAlert) maxAlert = s.alertLevel;
     }
 
-    // Update HUD Guard Status badge
-    const nextStatus = maxAlert >= 0.72 ? "alert" : maxAlert >= 0.32 ? "caution" : "clear";
+    // React to noise meter thresholds (idle / suspicious / alert)
+    const nextStatus =
+      state.noise >= 70 || maxAlert >= 0.72
+        ? "alert"
+        : state.noise >= 35 || maxAlert >= 0.35
+        ? "suspicious"
+        : "idle";
     if (nextStatus !== state.guardStatus) {
       setGuardStatus(nextStatus);
     }
@@ -1441,10 +1446,10 @@
     for (const s of SENTRIES) {
       const sx = Math.cos(s.angle) * walkR;
       const sy = Math.sin(s.angle) * walkR;
-      const isAlert = s.alertLevel >= 0.72;
-      const isCaution = s.alertLevel >= 0.32;
-      const color = isAlert ? "#f87171" : isCaution ? "#fbbf24" : "#34d399";
-      const coneAlpha = isAlert ? 0.34 : isCaution ? 0.25 : 0.14;
+      const isAlert = state.guardStatus === "alert" || s.alertLevel >= 0.72;
+      const isSuspicious = !isAlert && (state.guardStatus === "suspicious" || s.alertLevel >= 0.35);
+      const color = isAlert ? "#f87171" : isSuspicious ? "#fbbf24" : "#34d399";
+      const coneAlpha = isAlert ? 0.38 : isSuspicious ? 0.25 : 0.14;
 
       ctx.save();
       ctx.translate(sx, sy);
@@ -1614,7 +1619,7 @@
     state.noise = 0;
     noiseFill.style.width = "0%";
     centrifuge.angularVel = 0;
-    setGuardStatus("clear");
+    setGuardStatus("idle");
     updateHUD();
     overlay.classList.add("hidden");
     rotationControls.classList.remove("hidden");
