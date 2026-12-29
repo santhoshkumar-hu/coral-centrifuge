@@ -113,6 +113,29 @@ body {
   color: var(--accent-teal);
 }
 
+.hud-noise {
+  min-width: clamp(78px, 10vw, 124px);
+}
+
+.noise-track {
+  width: 100%;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: rgba(148, 197, 216, 0.16);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.noise-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2dd4bf 0%, #fbbf24 60%, #f87171 100%);
+  box-shadow: 0 0 8px rgba(45, 212, 191, 0.5);
+  transition: width 0.08s linear;
+}
+
 .hud-status-row {
   display: inline-flex;
   align-items: center;

@@ -28,6 +28,7 @@
   const levelValue = document.getElementById("levelValue");
   const alertBadge = document.getElementById("alertBadge");
   const alertValue = document.getElementById("alertValue");
+  const noiseFill = document.getElementById("noiseFill");
   const bestValue = document.getElementById("bestValue");
 
   // Reference design size used to compute a consistent scale on desktop & mobile
@@ -144,6 +145,7 @@
     ores: 0,
     level: 1,
     elapsed: 0,
+    noise: 0, // 0..100
     guardStatus: "clear", // "clear" | "caution" | "alert"
     best: Number(localStorage.getItem("coralCentrifugeBest") || 0),
     time: 0,
@@ -385,6 +387,7 @@
   }
 
   function emitNoise(x, y, strength, angle) {
+    state.noise = Math.min(100, state.noise + strength * 28);
     NOISE_RIPPLES.push({
       x,
       y,
@@ -422,6 +425,22 @@
    * Simple AI update for sound-sensitive sentries patrolling the central walkway.
    */
   function updateSentries(dt) {
+    // Increase noise meter when rotating the centrifuge too quickly
+    const absVel = Math.abs(centrifuge.angularVel);
+    if (state.running && absVel > 1.35) {
+      state.noise = Math.min(100, state.noise + (absVel - 1.35) * 26 * dt);
+    } else {
+      state.noise = Math.max(0, state.noise - 18 * dt);
+    }
+    noiseFill.style.width = `${state.noise.toFixed(1)}%`;
+
+    // High noise level passively nudges sentry alertness
+    if (state.noise > 65) {
+      for (const s of SENTRIES) {
+        s.alertLevel = Math.min(1, s.alertLevel + dt * 0.25);
+      }
+    }
+
     // Decay and expand noise ripples
     for (let i = NOISE_RIPPLES.length - 1; i >= 0; i--) {
       const nr = NOISE_RIPPLES[i];
@@ -661,6 +680,7 @@
           b.angularVel -= push;
           a.spinVel += push * 1.4;
           b.spinVel -= push * 1.4;
+          state.noise = Math.min(100, state.noise + 6);
         }
       }
     }
@@ -1591,6 +1611,8 @@
     state.ores = 0;
     state.level = 1;
     state.elapsed = 0;
+    state.noise = 0;
+    noiseFill.style.width = "0%";
     centrifuge.angularVel = 0;
     setGuardStatus("clear");
     updateHUD();
