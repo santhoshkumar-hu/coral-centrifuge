@@ -48,6 +48,39 @@
   const CORALS = [];
   const ROCKS = [];
 
+  // Collectible ore definitions (3 unique types)
+  const ORE_TYPES = {
+    aether: {
+      name: "Aether Shard",
+      color: "#2dd4bf",
+      core: "#ccfbf1",
+      glow: "rgba(45, 212, 191, 0.75)",
+      points: 10,
+      size: 10,
+      speed: 0.45,
+    },
+    coral: {
+      name: "Coral Amber",
+      color: "#ff6f61",
+      core: "#ffedd5",
+      glow: "rgba(255, 111, 97, 0.8)",
+      points: 25,
+      size: 11.5,
+      speed: -0.62,
+    },
+    abyssal: {
+      name: "Abyssal Prism",
+      color: "#c084fc",
+      core: "#f5f3ff",
+      glow: "rgba(192, 132, 252, 0.88)",
+      points: 50,
+      size: 13,
+      speed: 0.88,
+    },
+  };
+
+  const ORES = [];
+
   // Game state
   const state = {
     running: false,
@@ -202,7 +235,38 @@
   }
 
   /**
-   * Update ambient underwater elements and game state.
+   * Populate the centrifuge lanes with the 3 collectible ore types.
+   */
+  function spawnOres() {
+    ORES.length = 0;
+    const laneRatios = [0.94, 0.76, 0.56];
+    const layout = [
+      { type: "aether", lane: 0, angle: 0.4 },
+      { type: "aether", lane: 0, angle: 2.5 },
+      { type: "aether", lane: 1, angle: 4.1 },
+      { type: "coral", lane: 1, angle: 1.2 },
+      { type: "coral", lane: 0, angle: 5.0 },
+      { type: "coral", lane: 2, angle: 3.3 },
+      { type: "abyssal", lane: 2, angle: 0.9 },
+      { type: "abyssal", lane: 1, angle: 2.9 },
+    ];
+
+    layout.forEach((item, i) => {
+      const def = ORE_TYPES[item.type];
+      ORES.push({
+        id: i,
+        type: item.type,
+        laneRatio: laneRatios[item.lane],
+        angle: item.angle,
+        speed: def.speed * (item.lane % 2 === 0 ? 1 : -1),
+        bobPhase: i * 1.15,
+        collected: false,
+      });
+    });
+  }
+
+  /**
+   * Update ambient underwater elements, orbiting ores, and game state.
    */
   function update(dt) {
     state.time += dt;
@@ -210,6 +274,13 @@
     if (state.running) {
       state.elapsed += dt;
       timerValue.textContent = formatTime(state.elapsed);
+    }
+
+    const oreSpeedMult = state.running ? 1.0 : 0.4;
+    for (const ore of ORES) {
+      if (!ore.collected) {
+        ore.angle += ore.speed * oreSpeedMult * dt;
+      }
     }
 
     for (const p of PARTICLES) {
@@ -665,7 +736,147 @@
   }
 
   /**
-   * Render the full underwater coral reef scene and centrifuge machine.
+   * Draw the 3 unique collectible ore types orbiting the centrifuge rings.
+   */
+  function drawOres() {
+    const { centerX, centerY, radius, scale } = view;
+    const useGlow = settings.glow;
+
+    ctx.save();
+    ctx.translate(centerX, centerY);
+
+    for (const ore of ORES) {
+      if (ore.collected) continue;
+
+      const def = ORE_TYPES[ore.type];
+      const bob = Math.sin(state.time * 2.8 + ore.bobPhase) * 3 * scale;
+      const r = radius * ore.laneRatio + bob;
+      const x = Math.cos(ore.angle) * r;
+      const y = Math.sin(ore.angle) * r;
+      const s = def.size * scale;
+      const pulse = 0.78 + 0.22 * Math.sin(state.time * 4.0 + ore.bobPhase);
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Soft bioluminescent aura
+      if (useGlow) {
+        const auraR = s * 2.5 * pulse;
+        const aura = ctx.createRadialGradient(0, 0, s * 0.1, 0, 0, auraR);
+        aura.addColorStop(0, def.glow);
+        aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (ore.type === "aether") {
+        // Type 1: Aether Shard (Cyan diamond crystal + orbiting sparkle)
+        ctx.rotate(state.time * 0.9 + ore.bobPhase);
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 1.15);
+        ctx.lineTo(s * 0.75, 0);
+        ctx.lineTo(0, s * 1.15);
+        ctx.lineTo(-s * 0.75, 0);
+        ctx.closePath();
+        ctx.fillStyle = def.color;
+        if (useGlow) {
+          ctx.shadowColor = def.glow;
+          ctx.shadowBlur = 12 * scale;
+        }
+        ctx.fill();
+
+        // Inner crystal facet
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 0.6);
+        ctx.lineTo(s * 0.35, 0);
+        ctx.lineTo(0, s * 0.6);
+        ctx.lineTo(-s * 0.35, 0);
+        ctx.closePath();
+        ctx.fillStyle = def.core;
+        ctx.fill();
+
+        // Orbiting sparkle dot
+        const spA = state.time * 3.2 + ore.bobPhase;
+        ctx.beginPath();
+        ctx.arc(Math.cos(spA) * s * 1.35, Math.sin(spA) * s * 1.35, Math.max(1.5, 2 * scale), 0, Math.PI * 2);
+        ctx.fillStyle = "#e0f2fe";
+        ctx.fill();
+      } else if (ore.type === "coral") {
+        // Type 2: Coral Amber (Warm coral hexagon + pulsing outer halo ring)
+        ctx.beginPath();
+        ctx.arc(0, 0, s * 1.35 * pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 111, 97, 0.55)";
+        ctx.lineWidth = Math.max(1.2, 1.8 * scale);
+        ctx.stroke();
+
+        ctx.rotate(-state.time * 0.6 + ore.bobPhase);
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const px = Math.cos(a) * s;
+          const py = Math.sin(a) * s;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = def.color;
+        if (useGlow) {
+          ctx.shadowColor = def.glow;
+          ctx.shadowBlur = 14 * scale;
+        }
+        ctx.fill();
+
+        // Bright core
+        ctx.beginPath();
+        ctx.arc(0, 0, s * 0.38, 0, Math.PI * 2);
+        ctx.fillStyle = def.core;
+        ctx.fill();
+      } else {
+        // Type 3: Abyssal Prism (Violet 4-point star + twin orbiting motes)
+        ctx.rotate(state.time * 1.4 + ore.bobPhase);
+        ctx.beginPath();
+        const spikes = 4;
+        for (let i = 0; i < spikes * 2; i++) {
+          const a = (i / (spikes * 2)) * Math.PI * 2;
+          const rad = i % 2 === 0 ? s * 1.25 : s * 0.42;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = def.color;
+        if (useGlow) {
+          ctx.shadowColor = def.glow;
+          ctx.shadowBlur = 18 * scale * pulse;
+        }
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, s * 0.3, 0, Math.PI * 2);
+        ctx.fillStyle = def.core;
+        ctx.fill();
+
+        // Twin orbiting energy motes
+        for (let m = 0; m < 2; m++) {
+          const ma = -state.time * 3.8 + ore.bobPhase + m * Math.PI;
+          ctx.beginPath();
+          ctx.arc(Math.cos(ma) * s * 1.45, Math.sin(ma) * s * 1.45, Math.max(1.8, 2.3 * scale), 0, Math.PI * 2);
+          ctx.fillStyle = "#f5f3ff";
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Render the full underwater coral reef scene, centrifuge, and ores.
    */
   function render() {
     ctx.clearRect(0, 0, view.width, view.height);
@@ -701,6 +912,9 @@
 
     // Central circular centrifuge machine with multiple rotating rings
     drawCentrifuge();
+
+    // Three unique collectible ore types orbiting the centrifuge
+    drawOres();
   }
 
   /**
@@ -784,6 +998,7 @@
 
   // Initialize
   initEnvironment();
+  spawnOres();
   resizeCanvas();
   requestAnimationFrame(loop);
 })();
