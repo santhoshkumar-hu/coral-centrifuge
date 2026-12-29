@@ -86,6 +86,16 @@
 
   const ORES = [];
 
+  // Outer collector ring segments (one per ore type)
+  const COLLECTORS = [
+    { type: "aether", centerAngle: -Math.PI / 2, halfSpan: 0.44, flash: 0, flashType: "accept" },
+    { type: "coral", centerAngle: Math.PI / 6, halfSpan: 0.44, flash: 0, flashType: "accept" },
+    { type: "abyssal", centerAngle: (5 * Math.PI) / 6, halfSpan: 0.44, flash: 0, flashType: "accept" },
+  ];
+
+  // Floating feedback popups (e.g. "+25", "REJECTED")
+  const FEEDBACKS = [];
+
   // Smooth player-controlled centrifuge rotation state
   const centrifuge = {
     rotation: 0,
@@ -318,8 +328,33 @@
     centrifuge.rotation += centrifuge.angularVel * dt;
   }
 
+  function spawnFeedback(x, y, text, color) {
+    FEEDBACKS.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+  }
+
   /**
-   * Integrate physics-based ore movement (velocity, rotation, and fluid friction).
+   * Shortest signed angle difference between two angles in [-PI, PI].
+   */
+  function angleDiff(a, b) {
+    let d = (a - b) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  /**
+   * Eject the nearest orbiting ore outward toward the collector rings.
+   */
+  function ejectNearestOre() {
+    if (!state.running) return;
+    const candidate = ORES.find((o) => !o.collected && !o.ejecting);
+    if (!candidate) return;
+    candidate.ejecting = true;
+    candidate.radialVel = 1.65;
+  }
+
+  /**
+   * Integrate physics-based ore movement (velocity, rotation, friction, and collector checks).
    */
   function updateOres(dt) {
     const speedMult = state.running ? 1.0 : 0.42;
@@ -327,8 +362,63 @@
     const radDamp = Math.pow(ORE_PHYSICS.radialDrag, dt * 60);
     const spinDamp = Math.pow(ORE_PHYSICS.spinDrag, dt * 60);
 
+    // Decay collector flash timers
+    for (const col of COLLECTORS) {
+      if (col.flash > 0) col.flash = Math.max(0, col.flash - dt * 2.4);
+    }
+
+    // Update floating feedback texts
+    for (let i = FEEDBACKS.length - 1; i >= 0; i--) {
+      const fb = FEEDBACKS[i];
+      fb.life -= dt;
+      fb.y -= 28 * view.scale * dt;
+      if (fb.life <= 0) FEEDBACKS.splice(i, 1);
+    }
+
     for (const ore of ORES) {
       if (ore.collected) continue;
+
+      if (ore.ejecting) {
+        ore.radiusOffset += ore.radialVel * dt;
+        ore.angle += ore.angularVel * 0.25 * dt;
+        ore.spin += ore.spinVel * 2.2 * dt;
+
+        const totalRatio = ore.laneRatio + ore.radiusOffset;
+        if (totalRatio >= 1.2) {
+          // Check which outer collector ring the ore hit
+          const matchedCol = COLLECTORS.find(
+            (c) => Math.abs(angleDiff(ore.angle, c.centerAngle)) <= c.halfSpan
+          );
+          const ox = view.centerX + Math.cos(ore.angle) * view.radius * 1.24;
+          const oy = view.centerY + Math.sin(ore.angle) * view.radius * 1.24;
+
+          if (matchedCol && matchedCol.type === ore.type) {
+            // Accepted!
+            const def = ORE_TYPES[ore.type];
+            ore.collected = true;
+            state.ores += 1;
+            state.score += def.points;
+            if (state.score > state.best) {
+              state.best = state.score;
+              localStorage.setItem("coralCentrifugeBest", String(state.best));
+            }
+            matchedCol.flash = 1.0;
+            matchedCol.flashType = "accept";
+            updateHUD();
+            spawnFeedback(ox, oy, `+${def.points}`, def.color);
+          } else {
+            // Rejected: bounce ore back into its lane
+            ore.ejecting = false;
+            ore.radialVel = -1.9;
+            if (matchedCol) {
+              matchedCol.flash = 1.0;
+              matchedCol.flashType = "reject";
+            }
+            spawnFeedback(ox, oy, "REJECTED", "#f87171");
+          }
+        }
+        continue;
+      }
 
       // 1. Angular acceleration from centrifuge ring coupling + player rotation + water friction
       const desiredVel = ore.targetSpeed * speedMult + centrifuge.angularVel * 0.65;
@@ -959,7 +1049,71 @@
   }
 
   /**
-   * Render the full underwater coral reef scene, centrifuge, and ores.
+   * Draw the outer collector rings that accept matching ores and reject mismatches.
+   */
+  function drawCollectorRings() {
+    const { centerX, centerY, radius, scale } = view;
+    const colR = radius * 1.24;
+    const useGlow = settings.glow;
+
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.lineCap = "round";
+
+    for (const col of COLLECTORS) {
+      const def = ORE_TYPES[col.type];
+      const start = col.centerAngle - col.halfSpan;
+      const end = col.centerAngle + col.halfSpan;
+      const isFlashing = col.flash > 0;
+      const isReject = isFlashing && col.flashType === "reject";
+
+      // Dark housing track behind the collector arc
+      ctx.beginPath();
+      ctx.arc(0, 0, colR, start, end);
+      ctx.strokeStyle = "rgba(4, 24, 38, 0.85)";
+      ctx.lineWidth = Math.max(12, radius * 0.11);
+      ctx.stroke();
+
+      // Active color-coded collector arc
+      ctx.beginPath();
+      ctx.arc(0, 0, colR, start + 0.04, end - 0.04);
+      ctx.strokeStyle = isReject ? "#f87171" : def.color;
+      ctx.globalAlpha = isFlashing ? 1.0 : 0.72;
+      ctx.lineWidth = Math.max(6, radius * (isFlashing ? 0.072 : 0.052));
+      if (useGlow) {
+        ctx.shadowColor = isReject ? "rgba(248, 113, 113, 0.9)" : def.glow;
+        ctx.shadowBlur = (isFlashing ? 22 : 12) * scale;
+      }
+      ctx.stroke();
+
+      // Center indicator dot on each collector arc
+      const ix = Math.cos(col.centerAngle) * (colR + radius * 0.095);
+      const iy = Math.sin(col.centerAngle) * (colR + radius * 0.095);
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.arc(ix, iy, Math.max(3, 4.2 * scale), 0, Math.PI * 2);
+      ctx.fillStyle = isReject ? "#fca5a5" : def.core;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+
+    // Draw floating feedback texts
+    for (const fb of FEEDBACKS) {
+      const alpha = Math.max(0, fb.life / fb.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `800 ${Math.round(16 * scale)}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = fb.color;
+      ctx.fillText(fb.text, fb.x, fb.y);
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Render the full underwater coral reef scene, centrifuge, collectors, and ores.
    */
   function render() {
     ctx.clearRect(0, 0, view.width, view.height);
@@ -992,6 +1146,9 @@
 
     // Subtle abyssal vignette
     drawVignette();
+
+    // Outer collector rings around the centrifuge
+    drawCollectorRings();
 
     // Central circular centrifuge machine with multiple rotating rings
     drawCentrifuge();
@@ -1088,7 +1245,7 @@
   settingSpeed.addEventListener("input", saveSettings);
   settingDifficulty.addEventListener("change", saveSettings);
 
-  // Keyboard rotation controls (Arrow Left/Right or A/D)
+  // Keyboard rotation controls (Arrow Left/Right or A/D) and Space to eject ore
   window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
       input.left = true;
@@ -1096,6 +1253,9 @@
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
       input.right = true;
       rotateRightBtn.classList.add("active");
+    } else if (e.code === "Space") {
+      e.preventDefault();
+      ejectNearestOre();
     }
   });
 
