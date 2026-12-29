@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Coral Centrifuge</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main id="gameContainer" aria-label="Coral Centrifuge Game">
+    <canvas id="gameCanvas"></canvas>
+
+    <header id="hud" aria-live="polite">
+      <div class="hud-item">
+        <span class="hud-label">Score</span>
+        <span id="scoreValue" class="hud-value">0</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">Best</span>
+        <span id="bestValue" class="hud-value">0</span>
+      </div>
+    </header>
+
+    <section id="overlay" class="overlay">
+      <div class="overlay-card">
+        <h1 class="title">Coral Centrifuge</h1>
+        <p class="subtitle">Canvas configured and ready.</p>
+        <button id="startButton" type="button" class="btn">Start</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="game.js" defer></script>
+</body>
+</html>
