@@ -25,6 +25,7 @@
   const scoreValue = document.getElementById("scoreValue");
   const oresValue = document.getElementById("oresValue");
   const timerValue = document.getElementById("timerValue");
+  const timerCard = timerValue.closest(".hud-timer");
   const levelValue = document.getElementById("levelValue");
   const alertBadge = document.getElementById("alertBadge");
   const alertValue = document.getElementById("alertValue");
@@ -145,6 +146,7 @@
     ores: 0,
     level: 1,
     elapsed: 0,
+    timeLeft: 60,
     noise: 0, // 0..100
     guardStatus: "idle", // "idle" | "suspicious" | "alert"
     best: Number(localStorage.getItem("coralCentrifugeBest") || 0),
@@ -166,11 +168,21 @@
     alertValue.textContent = status.toUpperCase();
   }
 
+  function updateTimerUI() {
+    timerValue.textContent = formatTime(Math.ceil(state.timeLeft));
+    timerCard.classList.remove("timer-warning", "timer-critical");
+    if (state.timeLeft <= 10) {
+      timerCard.classList.add("timer-critical");
+    } else if (state.timeLeft <= 20) {
+      timerCard.classList.add("timer-warning");
+    }
+  }
+
   function updateHUD() {
     scoreValue.textContent = String(state.score);
     oresValue.textContent = String(state.ores);
     levelValue.textContent = String(state.level);
-    timerValue.textContent = formatTime(state.elapsed);
+    updateTimerUI();
     bestValue.textContent = String(state.best);
   }
 
@@ -306,6 +318,7 @@
   const LEVELS = [
     {
       name: "Shallow Reef",
+      timeLimit: 60,
       barrierSpeedMult: 0.85,
       obsSpeedMult: 0.85,
       sentrySpeedMult: 0.9,
@@ -320,6 +333,7 @@
     },
     {
       name: "Thermal Current",
+      timeLimit: 75,
       barrierSpeedMult: 1.18,
       obsSpeedMult: 1.2,
       sentrySpeedMult: 1.15,
@@ -336,6 +350,7 @@
     },
     {
       name: "Abyssal Core",
+      timeLimit: 90,
       barrierSpeedMult: 1.48,
       obsSpeedMult: 1.55,
       sentrySpeedMult: 1.42,
@@ -403,6 +418,7 @@
 
     if (state.level < LEVELS.length) {
       state.level += 1;
+      state.timeLeft = LEVELS[state.level - 1].timeLimit;
       state.noise = Math.max(0, state.noise - 30);
       spawnOres(state.level);
       updateHUD();
@@ -776,7 +792,14 @@
 
     if (state.running) {
       state.elapsed += dt;
-      timerValue.textContent = formatTime(state.elapsed);
+      state.timeLeft = Math.max(0, state.timeLeft - dt);
+      updateTimerUI();
+      if (state.timeLeft <= 0) {
+        state.running = false;
+        rotationControls.classList.add("hidden");
+        spawnFeedback(view.centerX, view.centerY, "TIME'S UP!", "#f87171");
+        overlay.classList.remove("hidden");
+      }
     }
 
     updateCentrifuge(dt);
@@ -1693,6 +1716,7 @@
     state.ores = 0;
     state.level = 1;
     state.elapsed = 0;
+    state.timeLeft = LEVELS[0].timeLimit;
     state.noise = 0;
     noiseFill.style.width = "0%";
     centrifuge.angularVel = 0;
