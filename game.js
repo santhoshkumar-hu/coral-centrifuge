@@ -106,6 +106,13 @@
   // Short-lived collision spark particles
   const SPARKS = [];
 
+  // Animated underwater tide barriers that periodically open and close
+  const TIDE_BARRIERS = [
+    { centerAngle: -Math.PI / 2, halfSpan: 0.38, cycleSpeed: 0.85, phase: 0, openness: 1 },
+    { centerAngle: Math.PI / 6, halfSpan: 0.38, cycleSpeed: 0.92, phase: 2.1, openness: 1 },
+    { centerAngle: (5 * Math.PI) / 6, halfSpan: 0.38, cycleSpeed: 0.78, phase: 4.2, openness: 1 },
+  ];
+
   // Smooth player-controlled centrifuge rotation state
   const centrifuge = {
     rotation: 0,
@@ -410,6 +417,13 @@
       obs.angle += (obs.speed * obsSpeedMult + centrifuge.angularVel * 0.3) * dt;
     }
 
+    // Animate underwater tide barriers (smoothly open and close)
+    for (const bar of TIDE_BARRIERS) {
+      const wave = Math.sin(state.time * bar.cycleSpeed + bar.phase);
+      // Maps [-1, 1] -> [0 (closed), 1 (open)] with crisp hold times
+      bar.openness = Math.max(0, Math.min(1, wave * 0.95 + 0.52));
+    }
+
     // Update floating feedback texts
     for (let i = FEEDBACKS.length - 1; i >= 0; i--) {
       const fb = FEEDBACKS[i];
@@ -427,6 +441,23 @@
         ore.spin += ore.spinVel * 2.2 * dt;
 
         const totalRatio = ore.laneRatio + ore.radiusOffset;
+
+        // Check collision with closed tide barrier at radius * 1.13
+        if (totalRatio >= 1.11 && totalRatio <= 1.17) {
+          const hitBarrier = TIDE_BARRIERS.find(
+            (b) => b.openness < 0.45 && Math.abs(angleDiff(ore.angle, b.centerAngle)) <= b.halfSpan
+          );
+          if (hitBarrier) {
+            ore.ejecting = false;
+            ore.radialVel = -1.75;
+            const bx = view.centerX + Math.cos(ore.angle) * view.radius * 1.13;
+            const by = view.centerY + Math.sin(ore.angle) * view.radius * 1.13;
+            spawnFeedback(bx, by, "BLOCKED", "#38bdf8");
+            spawnSparks(bx, by, "#38bdf8", 10);
+            continue;
+          }
+        }
+
         if (totalRatio >= 1.2) {
           // Check which outer collector ring the ore hit
           const matchedCol = COLLECTORS.find(
@@ -1229,6 +1260,58 @@
   }
 
   /**
+   * Draw animated underwater tide barriers that periodically open and close.
+   */
+  function drawTideBarriers() {
+    const { centerX, centerY, radius, scale } = view;
+    const barR = radius * 1.145;
+    const useGlow = settings.glow;
+
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.lineCap = "round";
+
+    for (const bar of TIDE_BARRIERS) {
+      const closedAmt = 1 - bar.openness; // 1 = fully closed, 0 = fully open
+      const leftSpan = bar.halfSpan * closedAmt;
+      const start = bar.centerAngle - bar.halfSpan;
+      const end = bar.centerAngle + bar.halfSpan;
+
+      // Subtle guide track when open
+      ctx.beginPath();
+      ctx.arc(0, 0, barR, start, end);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+      ctx.lineWidth = Math.max(2, 3 * scale);
+      ctx.setLineDash([6 * scale, 6 * scale]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (closedAmt > 0.04) {
+        const pulse = 0.78 + 0.22 * Math.sin(state.time * 6 + bar.phase);
+        const alpha = 0.35 + 0.6 * closedAmt;
+
+        ctx.strokeStyle = `rgba(56, 189, 248, ${alpha * pulse})`;
+        ctx.lineWidth = Math.max(5, radius * 0.036);
+        if (useGlow) {
+          ctx.shadowColor = "rgba(56, 189, 248, 0.85)";
+          ctx.shadowBlur = 14 * scale * closedAmt;
+        }
+
+        // Two sliding floodgate arms closing inward from the edges
+        ctx.beginPath();
+        ctx.arc(0, 0, barR, start, start + leftSpan);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, barR, end - leftSpan, end);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * Draw rotating reef/steel obstacle bumpers and collision sparks.
    */
   function drawObstaclesAndSparks() {
@@ -1316,6 +1399,9 @@
 
     // Outer collector rings around the centrifuge
     drawCollectorRings();
+
+    // Animated underwater tide barriers guarding the collector arcs
+    drawTideBarriers();
 
     // Central circular centrifuge machine with multiple rotating rings
     drawCentrifuge();
