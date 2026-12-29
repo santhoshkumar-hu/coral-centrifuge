@@ -302,24 +302,67 @@
     centrifugalPush: 0.12 // Subtle outward drift from angular velocity
   };
 
+  // Three progressive level configurations with unique ore arrangements
+  const LEVELS = [
+    {
+      name: "Shallow Reef",
+      barrierSpeedMult: 0.85,
+      obsSpeedMult: 0.85,
+      sentrySpeedMult: 0.9,
+      ores: [
+        { type: "aether", lane: 0, angle: 0.4 },
+        { type: "aether", lane: 0, angle: 3.1 },
+        { type: "coral", lane: 1, angle: 1.4 },
+        { type: "coral", lane: 1, angle: 4.5 },
+        { type: "abyssal", lane: 2, angle: 0.9 },
+        { type: "aether", lane: 2, angle: 3.8 },
+      ],
+    },
+    {
+      name: "Thermal Current",
+      barrierSpeedMult: 1.18,
+      obsSpeedMult: 1.2,
+      sentrySpeedMult: 1.15,
+      ores: [
+        { type: "aether", lane: 0, angle: 0.3 },
+        { type: "coral", lane: 0, angle: 2.1 },
+        { type: "aether", lane: 1, angle: 4.0 },
+        { type: "coral", lane: 1, angle: 1.1 },
+        { type: "abyssal", lane: 0, angle: 5.0 },
+        { type: "coral", lane: 2, angle: 3.3 },
+        { type: "abyssal", lane: 2, angle: 0.7 },
+        { type: "abyssal", lane: 1, angle: 2.8 },
+      ],
+    },
+    {
+      name: "Abyssal Core",
+      barrierSpeedMult: 1.48,
+      obsSpeedMult: 1.55,
+      sentrySpeedMult: 1.42,
+      ores: [
+        { type: "aether", lane: 0, angle: 0.1 },
+        { type: "coral", lane: 0, angle: 1.6 },
+        { type: "abyssal", lane: 0, angle: 3.2 },
+        { type: "coral", lane: 0, angle: 4.8 },
+        { type: "aether", lane: 1, angle: 0.8 },
+        { type: "abyssal", lane: 1, angle: 2.4 },
+        { type: "coral", lane: 1, angle: 4.1 },
+        { type: "abyssal", lane: 2, angle: 0.5 },
+        { type: "abyssal", lane: 2, angle: 2.6 },
+        { type: "coral", lane: 2, angle: 4.7 },
+      ],
+    },
+  ];
+
   /**
-   * Populate the centrifuge lanes with physics-enabled collectible ores.
+   * Populate the centrifuge lanes with the current level's ore arrangement.
    */
-  function spawnOres() {
+  function spawnOres(levelNum = state.level) {
     ORES.length = 0;
     const laneRatios = [0.94, 0.76, 0.56];
-    const layout = [
-      { type: "aether", lane: 0, angle: 0.4 },
-      { type: "aether", lane: 0, angle: 2.5 },
-      { type: "aether", lane: 1, angle: 4.1 },
-      { type: "coral", lane: 1, angle: 1.2 },
-      { type: "coral", lane: 0, angle: 5.0 },
-      { type: "coral", lane: 2, angle: 3.3 },
-      { type: "abyssal", lane: 2, angle: 0.9 },
-      { type: "abyssal", lane: 1, angle: 2.9 },
-    ];
+    const lvl = LEVELS[Math.min(levelNum - 1, LEVELS.length - 1)];
 
-    layout.forEach((item, i) => {
+    lvl.ores.forEach((item, i) => {
       const def = ORE_TYPES[item.type];
       const dir = item.lane % 2 === 0 ? 1 : -1;
       ORES.push({
@@ -337,6 +380,25 @@
         collected: false,
       });
     });
+  }
+
+  function advanceLevelIfCleared() {
+    if (!state.running) return;
+    const remaining = ORES.some((o) => !o.collected);
+    if (remaining) return;
+
+    if (state.level < LEVELS.length) {
+      state.level += 1;
+      state.noise = Math.max(0, state.noise - 30);
+      spawnOres(state.level);
+      updateHUD();
+      spawnFeedback(view.centerX, view.centerY - view.radius * 0.1, `LEVEL ${state.level}`, "#2dd4bf");
+    } else {
+      state.running = false;
+      rotationControls.classList.add("hidden");
+      spawnFeedback(view.centerX, view.centerY, "ALL LEVELS CLEARED!", "#34d399");
+      overlay.classList.remove("hidden");
+    }
   }
 
   function updateCentrifuge(dt) {
@@ -508,16 +570,16 @@
       if (sp.life <= 0) SPARKS.splice(i, 1);
     }
 
-    // Rotate obstacles along their lanes
-    const obsSpeedMult = state.running ? 1.0 : 0.35;
+    // Rotate obstacles along their lanes (scaled by level difficulty)
+    const lvl = LEVELS[Math.min(state.level - 1, LEVELS.length - 1)];
+    const obsSpeedMult = (state.running ? 1.0 : 0.35) * lvl.obsSpeedMult;
     for (const obs of OBSTACLES) {
       obs.angle += (obs.speed * obsSpeedMult + centrifuge.angularVel * 0.3) * dt;
     }
 
-    // Animate underwater tide barriers (smoothly open and close)
+    // Animate underwater tide barriers (smoothly open and close, faster on higher levels)
     for (const bar of TIDE_BARRIERS) {
-      const wave = Math.sin(state.time * bar.cycleSpeed + bar.phase);
-      // Maps [-1, 1] -> [0 (closed), 1 (open)] with crisp hold times
+      const wave = Math.sin(state.time * bar.cycleSpeed * lvl.barrierSpeedMult + bar.phase);
       bar.openness = Math.max(0, Math.min(1, wave * 0.95 + 0.52));
     }
 
@@ -579,6 +641,7 @@
             updateHUD();
             spawnFeedback(ox, oy, `+${def.points}`, def.color);
             spawnSparks(ox, oy, def.color, 12);
+            advanceLevelIfCleared();
           } else {
             // Rejected: bounce ore back into its lane
             ore.ejecting = false;
@@ -1619,6 +1682,7 @@
     state.noise = 0;
     noiseFill.style.width = "0%";
     centrifuge.angularVel = 0;
+    spawnOres(1);
     setGuardStatus("idle");
     updateHUD();
     overlay.classList.add("hidden");
