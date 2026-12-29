@@ -15,7 +15,12 @@
   const exitModal = document.getElementById("exitModal");
   const settingSound = document.getElementById("settingSound");
   const settingGlow = document.getElementById("settingGlow");
+  const settingSpeed = document.getElementById("settingSpeed");
+  const speedValueLabel = document.getElementById("speedValueLabel");
   const settingDifficulty = document.getElementById("settingDifficulty");
+  const rotationControls = document.getElementById("rotationControls");
+  const rotateLeftBtn = document.getElementById("rotateLeftBtn");
+  const rotateRightBtn = document.getElementById("rotateRightBtn");
 
   const scoreValue = document.getElementById("scoreValue");
   const oresValue = document.getElementById("oresValue");
@@ -80,6 +85,21 @@
   };
 
   const ORES = [];
+
+  // Smooth player-controlled centrifuge rotation state
+  const centrifuge = {
+    rotation: 0,
+    angularVel: 0,
+    accel: 6.5,
+    maxBaseSpeed: 2.2,
+    friction: 0.91,
+  };
+
+  // Input state (keyboard + touch/mouse buttons)
+  const input = {
+    left: false,
+    right: false,
+  };
 
   // Game state
   const state = {
@@ -281,6 +301,23 @@
     });
   }
 
+  function updateCentrifuge(dt) {
+    const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const speedMult = settings.rotationSpeed;
+    const maxSpeed = centrifuge.maxBaseSpeed * speedMult;
+
+    if (state.running && dir !== 0) {
+      centrifuge.angularVel += dir * centrifuge.accel * speedMult * dt;
+      centrifuge.angularVel = Math.max(-maxSpeed, Math.min(maxSpeed, centrifuge.angularVel));
+    } else {
+      const damp = Math.pow(centrifuge.friction, dt * 60);
+      centrifuge.angularVel *= damp;
+      if (Math.abs(centrifuge.angularVel) < 0.002) centrifuge.angularVel = 0;
+    }
+
+    centrifuge.rotation += centrifuge.angularVel * dt;
+  }
+
   /**
    * Integrate physics-based ore movement (velocity, rotation, and fluid friction).
    */
@@ -293,8 +330,8 @@
     for (const ore of ORES) {
       if (ore.collected) continue;
 
-      // 1. Angular acceleration from centrifuge ring coupling + water friction
-      const desiredVel = ore.targetSpeed * speedMult;
+      // 1. Angular acceleration from centrifuge ring coupling + player rotation + water friction
+      const desiredVel = ore.targetSpeed * speedMult + centrifuge.angularVel * 0.65;
       const torque = (desiredVel - ore.angularVel) * ORE_PHYSICS.ringCoupling;
       ore.angularVel += torque * dt * 8;
       ore.angularVel *= angDamp;
@@ -327,6 +364,7 @@
       timerValue.textContent = formatTime(state.elapsed);
     }
 
+    updateCentrifuge(dt);
     updateOres(dt);
 
     for (const p of PARTICLES) {
@@ -673,7 +711,7 @@
 
     // 3. Ring 1 (Outer): clockwise segmented turbine arcs
     ctx.save();
-    ctx.rotate(t * 0.42);
+    ctx.rotate(t * 0.42 + centrifuge.rotation);
     const outerArcs = 4;
     const outerR = radius * 0.94;
     ctx.lineCap = "round";
@@ -694,7 +732,7 @@
 
     // 4. Ring 2 (Middle-Outer): counter-clockwise notched gear track
     ctx.save();
-    ctx.rotate(-t * 0.72);
+    ctx.rotate(-t * 0.72 + centrifuge.rotation * 0.85);
     const midOuterR = radius * 0.76;
     ctx.beginPath();
     ctx.arc(0, 0, midOuterR, 0, Math.PI * 2);
@@ -716,7 +754,7 @@
 
     // 5. Ring 3 (Middle-Inner): clockwise coral power arcs with radial struts
     ctx.save();
-    ctx.rotate(t * 1.15);
+    ctx.rotate(t * 1.15 + centrifuge.rotation * 1.15);
     const midInnerR = radius * 0.56;
     const strutCount = 3;
     ctx.lineCap = "round";
@@ -984,28 +1022,36 @@
     state.ores = 0;
     state.level = 1;
     state.elapsed = 0;
+    centrifuge.angularVel = 0;
     setGuardStatus("clear");
     updateHUD();
     overlay.classList.add("hidden");
+    rotationControls.classList.remove("hidden");
   }
 
   // Load saved settings
   const settings = {
     sound: localStorage.getItem("coralCentrifugeSound") !== "false",
     glow: localStorage.getItem("coralCentrifugeGlow") !== "false",
+    rotationSpeed: Number(localStorage.getItem("coralCentrifugeSpeed") || 1.2),
     difficulty: localStorage.getItem("coralCentrifugeDifficulty") || "normal",
   };
 
   settingSound.checked = settings.sound;
   settingGlow.checked = settings.glow;
+  settingSpeed.value = String(settings.rotationSpeed);
+  speedValueLabel.textContent = `${settings.rotationSpeed.toFixed(1)}x`;
   settingDifficulty.value = settings.difficulty;
 
   function saveSettings() {
     settings.sound = settingSound.checked;
     settings.glow = settingGlow.checked;
+    settings.rotationSpeed = Number(settingSpeed.value);
     settings.difficulty = settingDifficulty.value;
+    speedValueLabel.textContent = `${settings.rotationSpeed.toFixed(1)}x`;
     localStorage.setItem("coralCentrifugeSound", String(settings.sound));
     localStorage.setItem("coralCentrifugeGlow", String(settings.glow));
+    localStorage.setItem("coralCentrifugeSpeed", String(settings.rotationSpeed));
     localStorage.setItem("coralCentrifugeDifficulty", settings.difficulty);
   }
 
@@ -1039,7 +1085,49 @@
 
   settingSound.addEventListener("change", saveSettings);
   settingGlow.addEventListener("change", saveSettings);
+  settingSpeed.addEventListener("input", saveSettings);
   settingDifficulty.addEventListener("change", saveSettings);
+
+  // Keyboard rotation controls (Arrow Left/Right or A/D)
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      input.left = true;
+      rotateLeftBtn.classList.add("active");
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      input.right = true;
+      rotateRightBtn.classList.add("active");
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      input.left = false;
+      rotateLeftBtn.classList.remove("active");
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      input.right = false;
+      rotateRightBtn.classList.remove("active");
+    }
+  });
+
+  // Pointer/Touch hold support for on-screen rotation buttons
+  function bindRotationButton(btn, side) {
+    const start = (e) => {
+      e.preventDefault();
+      input[side] = true;
+      btn.classList.add("active");
+    };
+    const end = () => {
+      input[side] = false;
+      btn.classList.remove("active");
+    };
+    btn.addEventListener("pointerdown", start);
+    btn.addEventListener("pointerup", end);
+    btn.addEventListener("pointerleave", end);
+    btn.addEventListener("pointercancel", end);
+  }
+
+  bindRotationButton(rotateLeftBtn, "left");
+  bindRotationButton(rotateRightBtn, "right");
 
   // Initialize
   initEnvironment();

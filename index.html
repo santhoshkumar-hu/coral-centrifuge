@@ -48,6 +48,12 @@
       </div>
     </header>
 
+    <!-- On-screen Touch / Mouse Rotation Controls -->
+    <div id="rotationControls" class="rotation-controls hidden" aria-label="Centrifuge Rotation Controls">
+      <button id="rotateLeftBtn" type="button" class="rot-btn" aria-label="Rotate Left">⟲</button>
+      <button id="rotateRightBtn" type="button" class="rot-btn" aria-label="Rotate Right">⟳</button>
+    </div>
+
     <!-- Main Menu Overlay -->
     <section id="overlay" class="overlay" aria-label="Main Menu">
       <div class="overlay-card menu-card">
@@ -90,6 +96,10 @@
           <label class="setting-row">
             <span>Bioluminescent Glow</span>
             <input id="settingGlow" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Rotation Speed <strong id="speedValueLabel">1.2x</strong></span>
+            <input id="settingSpeed" type="range" min="0.5" max="2.5" step="0.1" value="1.2" class="setting-range" />
           </label>
           <label class="setting-row">
             <span>Difficulty</span>

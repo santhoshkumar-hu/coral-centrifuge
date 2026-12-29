@@ -396,3 +396,60 @@ body {
   font-weight: 600;
   cursor: pointer;
 }
+
+.setting-range {
+  width: 120px;
+  accent-color: var(--accent-teal);
+  cursor: pointer;
+}
+
+/* On-screen Left/Right Rotation Controls */
+.rotation-controls {
+  position: absolute;
+  bottom: max(clamp(16px, 3vh, 32px), env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: clamp(16px, 6vw, 40px);
+  z-index: 2;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.rotation-controls.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.rot-btn {
+  appearance: none;
+  width: clamp(52px, 12vw, 64px);
+  height: clamp(52px, 12vw, 64px);
+  border-radius: 50%;
+  border: 1px solid rgba(45, 212, 191, 0.38);
+  background: rgba(3, 20, 34, 0.62);
+  color: var(--text-light);
+  font-size: clamp(22px, 5vw, 28px);
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+  touch-action: none;
+}
+
+.rot-btn:hover {
+  border-color: rgba(45, 212, 191, 0.72);
+  background: rgba(14, 52, 78, 0.78);
+}
+
+.rot-btn:active,
+.rot-btn.active {
+  transform: scale(0.92);
+  border-color: var(--accent-coral);
+  background: rgba(255, 111, 97, 0.28);
+}
